@@ -1,0 +1,9 @@
+src/**
+tests/**
+examples/**
+.github/**
+node_modules/**
+dist/*.map
+esbuild.mjs
+tsconfig.json
+*.vsix

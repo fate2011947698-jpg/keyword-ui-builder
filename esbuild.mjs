@@ -14,8 +14,9 @@ const configs = [
   {
     ...shared,
     // 扩展宿主端：Node 环境，vscode 模块由宿主注入
+    // package.json 是 "type": "module"，所以 CJS 产物必须用 .cjs 后缀
     entryPoints: ['src/extension.ts'],
-    outfile: 'dist/extension.js',
+    outfile: 'dist/extension.cjs',
     platform: 'node',
     format: 'cjs',
     target: 'node20',

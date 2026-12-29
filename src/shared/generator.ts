@@ -23,8 +23,16 @@ export function cssValue(def: ParamDef, raw: string | number | boolean | undefin
   return def.unit ? `${str}${def.unit}` : str;
 }
 
+/** 该参数在当前取值下是否整体跳过（skipValue / skipIf 条件） */
+export function isParamSkipped(def: ParamDef, merged: ParamValues): boolean {
+  const raw = String(merged[def.key] ?? '').trim();
+  if (def.skipValue !== undefined && raw === def.skipValue) return true;
+  if (def.skipIf && String(merged[def.skipIf.key] ?? '').trim() === def.skipIf.equals) return true;
+  return false;
+}
+
 export interface GenerateOptions {
-  /** 覆盖组件默认类名（整页组装时用来给同类组件的多个实例起唯一类名） */
+  /** 覆盖组件默认类名（整页组装 / 插入避让时用来给组件起唯一类名） */
   className?: string;
 }
 
@@ -49,6 +57,7 @@ export function generateCode(
   const decls: string[] = [...(def.baseCss ?? [])];
   for (const p of def.params) {
     if (!p.cssProp) continue;
+    if (isParamSkipped(p, merged)) continue;
     const v = cssValue(p, merged[p.key]);
     if (v !== null) decls.push(`${p.cssProp}: ${v};`);
   }

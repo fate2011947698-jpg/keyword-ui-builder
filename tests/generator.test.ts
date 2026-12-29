@@ -112,3 +112,37 @@ test('所有模板都使用 {{cls}} 占位符，不再硬编码类名', () => {
     }
   }
 });
+
+test('每个组件的主规则只出现一次（extraCss 不重复定义主选择器）', () => {
+  for (const c of components) {
+    const r = generateCode(c.id);
+    const matches = r.css.match(new RegExp(`^\\.${c.className} \\{`, 'gm')) ?? [];
+    assert.equal(matches.length, 1, `${c.id} 主规则出现 ${matches.length} 次`);
+  }
+});
+
+test('纯色背景时不输出 background-image: none 和无用的 --kw-grad-* 变量', () => {
+  for (const id of ['button', 'card', 'badge']) {
+    const r = generateCode(id, { gradType: 'none' });
+    assert.ok(!r.css.includes('background-image'), `${id} 不应输出 background-image`);
+    assert.ok(!r.css.includes('--kw-grad-from'), `${id} 不应输出 --kw-grad-from`);
+    assert.ok(!r.css.includes('--kw-grad-to'), `${id} 不应输出 --kw-grad-to`);
+  }
+});
+
+test('启用渐变时才输出 background-image 和 --kw-grad-* 变量', () => {
+  const r = generateCode('button', {
+    gradType: 'linear-gradient(135deg, var(--kw-grad-from), var(--kw-grad-to))',
+    gradFrom: '#112233',
+  });
+  assert.match(r.css, /background-image: linear-gradient\(135deg/);
+  assert.match(r.css, /--kw-grad-from: #112233;/);
+  assert.match(r.css, /--kw-grad-to: #8a5cff;/);
+});
+
+test('过渡选「无」时省略 transition 声明', () => {
+  const r = generateCode('button', { transition: 'none' });
+  assert.ok(!r.css.includes('transition:'));
+  const on = generateCode('button', { transition: 'all 0.2s ease' });
+  assert.match(on.css, /transition: all 0\.2s ease;/);
+});

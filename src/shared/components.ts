@@ -6,6 +6,7 @@ const GRADIENT_PARAM: ParamDef = {
   label: '背景类型',
   type: 'select',
   cssProp: 'background-image',
+  skipValue: 'none', // 纯色时不输出 background-image: none 这条冗余声明
   options: [
     { label: '纯色', value: 'none' },
     { label: '斜向渐变', value: 'linear-gradient(135deg, var(--kw-grad-from), var(--kw-grad-to))' },
@@ -14,9 +15,32 @@ const GRADIENT_PARAM: ParamDef = {
   ],
 };
 
+/** 渐变色：只在选了渐变背景时才输出，避免纯色时留下用不到的 --kw-grad-* 变量 */
 const GRAD_COLOR_PARAMS: ParamDef[] = [
-  { key: 'gradFrom', label: '渐变起色', type: 'color', cssProp: '--kw-grad-from' },
-  { key: 'gradTo', label: '渐变终色', type: 'color', cssProp: '--kw-grad-to' },
+  { key: 'gradFrom', label: '渐变起色', type: 'color', cssProp: '--kw-grad-from', skipIf: { key: 'gradType', equals: 'none' } },
+  { key: 'gradTo', label: '渐变终色', type: 'color', cssProp: '--kw-grad-to', skipIf: { key: 'gradType', equals: 'none' } },
+];
+
+/** 过渡下拉的公共选项 + Tailwind 映射（任意非 none 值都映射成内置 transition 工具类） */
+const TRANSITION_PARAM: ParamDef = {
+  key: 'transition',
+  label: '过渡',
+  type: 'select',
+  cssProp: 'transition',
+  skipValue: 'none',
+  options: [
+    { label: '无', value: 'none' },
+    { label: '快速 0.15s', value: 'all 0.15s ease' },
+    { label: '适中 0.2s', value: 'all 0.2s ease' },
+    { label: '慢速 0.4s', value: 'all 0.4s ease' },
+  ],
+  tw: (v) => (v === 'none' ? null : 'transition'),
+};
+
+const ALIGN_OPTIONS = [
+  { label: '左对齐', value: 'left' },
+  { label: '居中', value: 'center' },
+  { label: '右对齐', value: 'right' },
 ];
 
 /**
@@ -24,12 +48,14 @@ const GRAD_COLOR_PARAMS: ParamDef[] = [
  * 新增关键词只需在这里加一条定义，面板里的列表、参数表单、代码生成会自动跟上。
  * 技巧：参数可以映射到 CSS 自定义属性（cssProp: '--kw-xxx'），再用 extraCss 里的 var(--kw-xxx)
  * 实现伪元素、悬停、子元素等主规则表达不了的效果。
+ * 约定：主选择器自身的声明放 baseCss 或由参数生成；extraCss 只写主选择器以外的规则块。
  */
 export const components: ComponentDef[] = [
   {
     id: 'button',
     name: '按钮',
     className: 'kw-btn',
+    tailwindComplete: true,
     params: [
       { key: 'text', label: '文字', type: 'text' },
       { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
@@ -54,15 +80,7 @@ export const components: ComponentDef[] = [
       { key: 'shadow', label: '阴影', type: 'toggle', cssProp: 'box-shadow', valueOn: '0 4px 12px rgba(0, 0, 0, 0.25)' },
       GRADIENT_PARAM,
       ...GRAD_COLOR_PARAMS,
-      {
-        key: 'transition', label: '过渡', type: 'select', cssProp: 'transition',
-        options: [
-          { label: '无', value: 'none' },
-          { label: '快速 0.15s', value: 'all 0.15s ease' },
-          { label: '适中 0.2s', value: 'all 0.2s ease' },
-          { label: '慢速 0.4s', value: 'all 0.4s ease' },
-        ],
-      },
+      TRANSITION_PARAM,
       {
         key: 'hoverBright', label: '悬停变亮', type: 'select', cssProp: '--kw-hover-b',
         options: [
@@ -70,8 +88,12 @@ export const components: ComponentDef[] = [
           { label: '轻微', value: '1.05' },
           { label: '明显', value: '1.12' },
         ],
+        tw: (v) => (v === '1' ? null : `hover:brightness-[${v}]`),
       },
-      { key: 'hoverLift', label: '悬停上浮', type: 'toggle', cssProp: '--kw-hover-y', valueOn: '-2px' },
+      {
+        key: 'hoverLift', label: '悬停上浮', type: 'toggle', cssProp: '--kw-hover-y', valueOn: '-2px',
+        tw: (v) => (v ? 'hover:-translate-y-0.5' : null),
+      },
     ],
     defaults: {
       text: '点击我',
@@ -100,6 +122,7 @@ export const components: ComponentDef[] = [
     id: 'input',
     name: '输入框',
     className: 'kw-input',
+    tailwindComplete: true,
     params: [
       { key: 'placeholder', label: '占位文字', type: 'text' },
       { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 120, max: 400, step: 10 },
@@ -114,16 +137,12 @@ export const components: ComponentDef[] = [
       },
       { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 30, step: 1 },
       { key: 'borderColor', label: '边框颜色', type: 'color', cssProp: 'border-color' },
-      { key: 'focusColor', label: '聚焦边框色', type: 'color', cssProp: '--kw-focus' },
-      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
       {
-        key: 'transition', label: '过渡', type: 'select', cssProp: 'transition',
-        options: [
-          { label: '无', value: 'none' },
-          { label: '快速 0.15s', value: 'all 0.15s ease' },
-          { label: '适中 0.2s', value: 'all 0.2s ease' },
-        ],
+        key: 'focusColor', label: '聚焦边框色', type: 'color', cssProp: '--kw-focus',
+        tw: (v) => `focus:border-[${v}]`,
       },
+      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
+      TRANSITION_PARAM,
     ],
     defaults: {
       placeholder: '请输入内容…',
@@ -186,12 +205,8 @@ export const components: ComponentDef[] = [
   <h3>{{title}}</h3>
   <p>{{body}}</p>
 </div>`,
-    baseCss: ['box-sizing: border-box;'],
-    extraCss: `.{{cls}} {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.{{cls}}:hover {
+    baseCss: ['box-sizing: border-box;', 'transition: transform 0.2s ease, box-shadow 0.2s ease;'],
+    extraCss: `.{{cls}}:hover {
   transform: translateY(var(--kw-hover-y));
 }
 
@@ -251,6 +266,165 @@ export const components: ComponentDef[] = [
     baseCss: ['display: inline-block;', 'font-weight: 600;', 'line-height: 1.4;'],
   },
   {
+    id: 'heading',
+    name: '标题',
+    className: 'kw-heading',
+    params: [
+      { key: 'text', label: '文字', type: 'text' },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 18, max: 56, step: 2 },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      { key: 'align', label: '对齐', type: 'select', cssProp: 'text-align', options: ALIGN_OPTIONS },
+      {
+        key: 'weight', label: '字重', type: 'select', cssProp: 'font-weight',
+        options: [
+          { label: '常规', value: '400' },
+          { label: '加粗', value: '600' },
+          { label: '特粗', value: '800' },
+        ],
+      },
+      {
+        key: 'spacing', label: '下边距', type: 'select', cssProp: 'margin',
+        options: [
+          { label: '小', value: '0 0 6px' },
+          { label: '中', value: '0 0 12px' },
+          { label: '大', value: '0 0 24px' },
+        ],
+      },
+    ],
+    defaults: {
+      text: '标题文字',
+      fontSize: 32,
+      color: '#1f2329',
+      align: 'left',
+      weight: '800',
+      spacing: '0 0 12px',
+    },
+    html: '<h2 class="{{cls}}">{{text}}</h2>',
+    baseCss: ['line-height: 1.3;', 'box-sizing: border-box;'],
+  },
+  {
+    id: 'paragraph',
+    name: '段落',
+    className: 'kw-paragraph',
+    params: [
+      { key: 'text', label: '文字', type: 'textarea' },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 22, step: 1 },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      {
+        key: 'lineHeight', label: '行高', type: 'select', cssProp: 'line-height',
+        options: [
+          { label: '紧凑 1.4', value: '1.4' },
+          { label: '适中 1.7', value: '1.7' },
+          { label: '宽松 2.0', value: '2' },
+        ],
+      },
+      { key: 'align', label: '对齐', type: 'select', cssProp: 'text-align', options: ALIGN_OPTIONS },
+      { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 200, max: 720, step: 20 },
+    ],
+    defaults: {
+      text: '这是一段正文文字，可以在这里详细描述内容。',
+      fontSize: 15,
+      color: '#444444',
+      lineHeight: '1.7',
+      align: 'left',
+      width: 420,
+    },
+    html: '<p class="{{cls}}">{{text}}</p>',
+    baseCss: ['margin: 0;', 'box-sizing: border-box;'],
+  },
+  {
+    id: 'alert',
+    name: '提示框',
+    className: 'kw-alert',
+    params: [
+      { key: 'text', label: '提示文字', type: 'textarea' },
+      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      { key: 'accent', label: '左侧强调色', type: 'color', cssProp: 'border-left-color' },
+      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 24, step: 1 },
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '小', value: '8px 12px' },
+          { label: '中', value: '12px 16px' },
+          { label: '大', value: '16px 20px' },
+        ],
+      },
+      { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 160, max: 400, step: 10 },
+    ],
+    defaults: {
+      text: '这是一条提示信息。',
+      bg: '#e8f1ff',
+      color: '#1f4e99',
+      accent: '#4f8cff',
+      radius: 8,
+      padding: '12px 16px',
+      width: 260,
+    },
+    html: '<div class="{{cls}}">{{text}}</div>',
+    baseCss: ['border-left: 4px solid;', 'box-sizing: border-box;', 'font-size: 14px;', 'line-height: 1.6;'],
+  },
+  {
+    id: 'navbar',
+    name: '导航栏',
+    className: 'kw-navbar',
+    tailwindable: false,
+    params: [
+      { key: 'brand', label: '品牌名', type: 'text' },
+      { key: 'link1', label: '链接一', type: 'text' },
+      { key: 'link2', label: '链接二', type: 'text' },
+      { key: 'link3', label: '链接三', type: 'text' },
+      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      { key: 'height', label: '高度', type: 'number', cssProp: 'height', unit: 'px', min: 44, max: 80, step: 2 },
+      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 24, step: 1 },
+      { key: 'shadow', label: '阴影', type: 'toggle', cssProp: 'box-shadow', valueOn: '0 2px 10px rgba(0, 0, 0, 0.08)' },
+    ],
+    defaults: {
+      brand: '我的站点',
+      link1: '首页',
+      link2: '产品',
+      link3: '关于',
+      bg: '#ffffff',
+      color: '#1f2329',
+      height: 56,
+      radius: 12,
+      shadow: true,
+    },
+    html: `<nav class="{{cls}}">
+  <span class="{{cls}}-brand">{{brand}}</span>
+  <span class="{{cls}}-links">
+    <a href="#">{{link1}}</a>
+    <a href="#">{{link2}}</a>
+    <a href="#">{{link3}}</a>
+  </span>
+</nav>`,
+    baseCss: [
+      'display: flex;',
+      'align-items: center;',
+      'justify-content: space-between;',
+      'box-sizing: border-box;',
+      'width: 100%;',
+      'padding: 0 20px;',
+      'font-size: 14px;',
+    ],
+    extraCss: `.{{cls}}-brand {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.{{cls}}-links a {
+  margin-left: 18px;
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.85;
+}
+
+.{{cls}}-links a:hover {
+  opacity: 1;
+}`,
+  },
+  {
     id: 'switch',
     name: '开关',
     className: 'kw-switch',
@@ -266,21 +440,20 @@ export const components: ComponentDef[] = [
       knobColor: '#ffffff',
     },
     html: '<input class="{{cls}}" type="checkbox" />',
-    extraCss: `.{{cls}} {
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
-  display: inline-block;
-  width: 44px;
-  height: 24px;
-  margin: 0;
-  border-radius: 999px;
-  background-color: var(--kw-off);
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.{{cls}}::before {
+    baseCss: [
+      'appearance: none;',
+      '-webkit-appearance: none;',
+      'position: relative;',
+      'display: inline-block;',
+      'width: 44px;',
+      'height: 24px;',
+      'margin: 0;',
+      'border-radius: 999px;',
+      'background-color: var(--kw-off);',
+      'cursor: pointer;',
+      'transition: background-color 0.2s;',
+    ],
+    extraCss: `.{{cls}}::before {
   content: "";
   position: absolute;
   top: 3px;
@@ -337,52 +510,19 @@ export const components: ComponentDef[] = [
     html: `<div class="{{cls}}">
   <div class="{{cls}}-bar"></div>
 </div>`,
-    extraCss: `.{{cls}} {
-  overflow: hidden;
-  border-radius: 999px;
-  background-color: var(--kw-track);
-  box-sizing: border-box;
-}
-
-.{{cls}}-bar {
+    baseCss: [
+      'overflow: hidden;',
+      'border-radius: 999px;',
+      'background-color: var(--kw-track);',
+      'box-sizing: border-box;',
+    ],
+    extraCss: `.{{cls}}-bar {
   width: var(--kw-fill);
   height: 100%;
   border-radius: 999px;
   background-color: var(--kw-color);
   transition: width 0.3s;
 }`,
-  },
-  {
-    id: 'alert',
-    name: '提示框',
-    className: 'kw-alert',
-    params: [
-      { key: 'text', label: '提示文字', type: 'textarea' },
-      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
-      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
-      { key: 'accent', label: '左侧强调色', type: 'color', cssProp: 'border-left-color' },
-      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 24, step: 1 },
-      {
-        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
-        options: [
-          { label: '小', value: '8px 12px' },
-          { label: '中', value: '12px 16px' },
-          { label: '大', value: '16px 20px' },
-        ],
-      },
-      { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 160, max: 400, step: 10 },
-    ],
-    defaults: {
-      text: '这是一条提示信息。',
-      bg: '#e8f1ff',
-      color: '#1f4e99',
-      accent: '#4f8cff',
-      radius: 8,
-      padding: '12px 16px',
-      width: 260,
-    },
-    html: '<div class="{{cls}}">{{text}}</div>',
-    baseCss: ['border-left: 4px solid;', 'box-sizing: border-box;', 'font-size: 14px;', 'line-height: 1.6;'],
   },
   {
     id: 'divider',
@@ -447,77 +587,28 @@ export const components: ComponentDef[] = [
       fontSize: 18,
     },
     html: '<div class="{{cls}}">{{text}}</div>',
-    extraCss: `.{{cls}} {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--kw-size);
-  height: var(--kw-size);
-  border-radius: var(--kw-radius);
-  font-weight: 600;
-  user-select: none;
-}`,
+    baseCss: [
+      'display: inline-flex;',
+      'align-items: center;',
+      'justify-content: center;',
+      'width: var(--kw-size);',
+      'height: var(--kw-size);',
+      'border-radius: var(--kw-radius);',
+      'font-weight: 600;',
+      'user-select: none;',
+    ],
   },
   {
-    id: 'navbar',
-    name: '导航栏',
-    className: 'kw-navbar',
-    tailwindable: false,
+    id: 'spacer',
+    name: '间距',
+    className: 'kw-spacer',
     params: [
-      { key: 'brand', label: '品牌名', type: 'text' },
-      { key: 'link1', label: '链接一', type: 'text' },
-      { key: 'link2', label: '链接二', type: 'text' },
-      { key: 'link3', label: '链接三', type: 'text' },
-      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
-      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
-      { key: 'height', label: '高度', type: 'number', cssProp: 'height', unit: 'px', min: 44, max: 80, step: 2 },
-      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 24, step: 1 },
-      { key: 'shadow', label: '阴影', type: 'toggle', cssProp: 'box-shadow', valueOn: '0 2px 10px rgba(0, 0, 0, 0.08)' },
+      { key: 'height', label: '高度', type: 'number', cssProp: 'height', unit: 'px', min: 4, max: 120, step: 4 },
     ],
     defaults: {
-      brand: '我的站点',
-      link1: '首页',
-      link2: '产品',
-      link3: '关于',
-      bg: '#ffffff',
-      color: '#1f2329',
-      height: 56,
-      radius: 12,
-      shadow: true,
+      height: 24,
     },
-    html: `<nav class="{{cls}}">
-  <span class="{{cls}}-brand">{{brand}}</span>
-  <span class="{{cls}}-links">
-    <a href="#">{{link1}}</a>
-    <a href="#">{{link2}}</a>
-    <a href="#">{{link3}}</a>
-  </span>
-</nav>`,
-    extraCss: `.{{cls}} {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0 20px;
-  font-size: 14px;
-}
-
-.{{cls}}-brand {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.{{cls}}-links a {
-  margin-left: 18px;
-  color: inherit;
-  text-decoration: none;
-  opacity: 0.85;
-}
-
-.{{cls}}-links a:hover {
-  opacity: 1;
-}`,
+    html: '<div class="{{cls}}"></div>',
   },
 ];
 

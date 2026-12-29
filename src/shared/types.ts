@@ -19,6 +19,12 @@ export interface ParamDef {
   options?: ParamOption[];
   /** toggle 打开时写入的 CSS 值（如预置的 box-shadow） */
   valueOn?: string;
+  /** 本参数的值等于该值时跳过输出（如背景类型选「纯色」时不需要输出 background-image: none） */
+  skipValue?: string;
+  /** 当另一个参数的值等于 equals 时跳过本参数的输出（如渐变色只在选了渐变时才有意义） */
+  skipIf?: { key: string; equals: string };
+  /** Tailwind 模式下本参数的专用映射；返回 null 表示该参数在 Tailwind 模式下不输出 */
+  tw?: (rawValue: ParamValues[string], merged: ParamValues) => string | string[] | null;
 }
 
 export interface ComponentDef {
@@ -26,18 +32,20 @@ export interface ComponentDef {
   id: string;
   /** 关键词显示名，如 '按钮' */
   name: string;
-  /** 生成的类名，不含点，如 'kw-btn'；整页组装时会被覆盖为带序号的唯一类名 */
+  /** 生成的类名，不含点，如 'kw-btn'；整页组装 / 插入避让时会被覆盖为唯一类名 */
   className: string;
   params: ParamDef[];
   defaults: Record<string, string | number | boolean>;
   /** HTML 模板：{{cls}} 占位符替换为最终类名，{{key}} 占位符替换为参数值（文本会做 HTML 转义） */
   html: string;
-  /** 固定不变的 CSS 声明，始终输出 */
+  /** 固定不变的 CSS 声明，始终输出（主规则体内） */
   baseCss?: string[];
-  /** 附加的固定 CSS 规则块（如 .{{cls}} h3 { ... }），原样拼在主规则后面，{{cls}} 会被替换为最终类名 */
+  /** 附加的固定 CSS 规则块（如 .{{cls}} h3 { ... }），拼在主规则后面；不要重复定义主选择器本身，主选择器的声明请放 baseCss */
   extraCss?: string;
   /** 是否支持 Tailwind 输出，默认 true；依赖伪元素或子元素样式的组件设为 false */
   tailwindable?: boolean;
+  /** Tailwind 模式已完整覆盖 extraCss（如悬停已映射成 hover: 变体），输出时不再标注「精简版」 */
+  tailwindComplete?: boolean;
 }
 
 export type ParamValues = Record<string, string | number | boolean>;
@@ -50,6 +58,9 @@ export interface CodeResult {
 }
 
 export type OutputFormat = 'html' | 'tailwind' | 'vue';
+
+/** 整页排版布局 */
+export type PageLayout = 'stack' | 'column' | 'row';
 
 /** 页面清单里的一项：组件 id + 当时定格的参数值 */
 export interface PageItem {

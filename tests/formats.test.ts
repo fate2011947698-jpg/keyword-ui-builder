@@ -1,33 +1,75 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { components } from '../src/shared/components.ts';
-import { formatComponent, formatPage, generatePage, toTailwindHtml } from '../src/shared/formats.ts';
+import {
+  formatComponent,
+  formatPage,
+  generatePage,
+  pickUniqueClassName,
+  toTailwindHtml,
+} from '../src/shared/formats.ts';
 
-test('Tailwind：按钮输出常用工具类', () => {
+test('Tailwind：按钮输出规范工具类 + hover / transition 变体', () => {
   const out = formatComponent('button', { bg: '#ff0000', radius: 20 }, 'tailwind');
   assert.equal(out.error, undefined);
   assert.match(out.code, /bg-\[#ff0000\]/);
-  assert.match(out.code, /rounded-\[20px\]/);
-  assert.match(out.code, /p-\[10px_22px\]/);
+  assert.match(out.code, /text-\[#ffffff\]/);
+  assert.match(out.code, /rounded-\[20px\]/); // 20px 不在映射表里 → 任意值
+  assert.match(out.code, /px-\[22px\] py-\[10px\]/); // 双值内边距拆成 px / py
   assert.match(out.code, /cursor-pointer/);
-  assert.match(out.code, /text-\[15px\]/);
+  assert.match(out.code, /font-semibold/);
+  assert.match(out.code, /hover:brightness-\[1\.12\]/);
+  assert.match(out.code, /hover:-translate-y-0\.5/);
+  assert.match(out.code, /transition/);
+  assert.ok(!out.code.includes('精简'), '按钮的 Tailwind 输出已完整覆盖，不应标注精简');
 });
 
-test('Tailwind：输入框边框与宽度', () => {
+test('Tailwind：常用值映射成规范类名（字号 / 圆角）', () => {
+  const out = formatComponent('badge', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /text-xs/); // 12px
+  assert.match(out.code, /rounded\b/); // 4px
+  assert.match(out.code, /font-semibold/);
+  assert.match(out.code, /leading-\[1\.4\]/);
+});
+
+test('Tailwind：输入框边框、宽度、focus 变体', () => {
   const out = formatComponent('input', undefined, 'tailwind');
   assert.equal(out.error, undefined);
   assert.match(out.code, /border border-solid/);
   assert.match(out.code, /border-\[#c9ced6\]/);
   assert.match(out.code, /w-\[240px\]/);
+  assert.match(out.code, /text-sm/); // 14px
+  assert.match(out.code, /rounded-lg/); // 8px
+  assert.match(out.code, /focus:border-\[#4f8cff\]/);
 });
 
-test('Tailwind：带附加样式的组件标记为精简输出', () => {
-  const tw = toTailwindHtml('button');
-  assert.equal(tw.simplified, true);
-  const plain = toTailwindHtml('badge');
-  // badge 的渐变参数在 Tailwind 模式下会被跳过 → 也算精简
-  assert.equal(plain.error, undefined);
-  assert.ok(plain.html?.includes('bg-[#4f8cff]'));
+test('Tailwind：渐变背景映射成 bg-linear-to-* + from/to', () => {
+  const out = formatComponent(
+    'button',
+    { gradType: 'linear-gradient(135deg, var(--kw-grad-from), var(--kw-grad-to))', gradFrom: '#112233', gradTo: '#445566' },
+    'tailwind',
+  );
+  assert.match(out.code, /bg-linear-to-br/);
+  assert.match(out.code, /from-\[#112233\]/);
+  assert.match(out.code, /to-\[#445566\]/);
+  const plain = formatComponent('button', undefined, 'tailwind');
+  assert.ok(!plain.code.includes('bg-linear'));
+  assert.ok(!plain.code.includes('from-['));
+});
+
+test('Tailwind：新排版组件也能输出', () => {
+  const heading = formatComponent('heading', { align: 'center', weight: '800', fontSize: 32 }, 'tailwind');
+  assert.equal(heading.error, undefined);
+  assert.match(heading.code, /text-center/);
+  assert.match(heading.code, /font-extrabold/);
+  assert.match(heading.code, /text-\[32px\]/);
+  assert.match(heading.code, /mb-\[12px\]/);
+  const para = formatComponent('paragraph', undefined, 'tailwind');
+  assert.equal(para.error, undefined);
+  assert.match(para.code, /m-0/);
+  const spacer = formatComponent('spacer', undefined, 'tailwind');
+  assert.match(spacer.code, /h-\[24px\]/);
 });
 
 test('Tailwind：不支持额外样式的组件报错而不是静默出错', () => {
@@ -79,15 +121,42 @@ test('整页：卡片的子元素样式也跟随唯一类名', () => {
   assert.ok(!/\.kw-card h3/.test(page.css));
 });
 
-test('整页格式：tailwind 带 CDN 脚本与工具类', () => {
+test('整页布局：stack / column / row', () => {
+  const items = [{ componentId: 'button', values: {} }];
+  const stack = generatePage(items);
+  assert.ok(stack.css.includes('align-items: center;'));
+  assert.ok(stack.bodyHtml.includes('<main class="kw-page">'));
+
+  const column = generatePage(items, 'column');
+  assert.ok(column.fullDoc.includes('max-width: 760px;'));
+  assert.ok(column.fullDoc.includes('align-items: flex-start;'));
+
+  const row = generatePage(items, 'row');
+  assert.ok(row.fullDoc.includes('flex-wrap: wrap;'));
+  assert.ok(row.fullDoc.includes('justify-content: center;'));
+});
+
+test('整页布局：Tailwind 模式下容器类跟着布局走', () => {
+  const items = [{ componentId: 'button', values: {} }];
+  const stack = formatPage(items, 'tailwind');
+  assert.ok(stack.code.includes('flex-col items-center'));
+  const column = formatPage(items, 'tailwind', 'column');
+  assert.ok(column.code.includes('max-w-[760px]'));
+  assert.ok(column.code.includes('flex-col gap-5'));
+  const row = formatPage(items, 'tailwind', 'row');
+  assert.ok(row.code.includes('flex-wrap'));
+});
+
+test('整页格式：tailwind 带 Tailwind v4 CDN 脚本与工具类', () => {
   const items = [
     { componentId: 'button', values: {} },
     { componentId: 'badge', values: {} },
   ];
   const tw = formatPage(items, 'tailwind');
   assert.equal(tw.error, undefined);
-  assert.ok(tw.code.includes('cdn.tailwindcss.com'));
+  assert.ok(tw.code.includes('@tailwindcss/browser@4'));
   assert.ok(tw.code.includes('bg-[#4f8cff]'));
+  assert.ok(tw.code.includes('hover:brightness-[1.12]'));
 });
 
 test('整页格式：vue 生成 SFC', () => {
@@ -98,8 +167,9 @@ test('整页格式：vue 生成 SFC', () => {
   const vue = formatPage(items, 'vue');
   assert.equal(vue.error, undefined);
   assert.ok(vue.code.includes('<template>'));
-  assert.ok(vue.code.includes('class="kw-page"'));
+  assert.ok(vue.code.includes('<main class="kw-page">'));
   assert.ok(vue.code.includes('.kw-btn-1 {'));
+  assert.ok(vue.code.includes('.kw-page {'));
 });
 
 test('整页 Tailwind：包含不支持的组件时报错并点名', () => {
@@ -112,4 +182,32 @@ test('整页：空清单报错', () => {
   assert.ok(formatPage([], 'html').error);
   assert.ok(formatPage([], 'tailwind').error);
   assert.ok(formatPage([], 'vue').error);
+});
+
+test('pickUniqueClassName：避开已存在的规则与类属性', () => {
+  assert.equal(pickUniqueClassName('kw-btn', ''), 'kw-btn');
+  assert.equal(pickUniqueClassName('kw-btn', '.kw-btn {\n  color: red;\n}'), 'kw-btn-2');
+  assert.equal(
+    pickUniqueClassName('kw-btn', '.kw-btn {}\n.kw-btn-2 {}'),
+    'kw-btn-3',
+  );
+  assert.equal(pickUniqueClassName('kw-btn', '<button class="kw-btn">x</button>'), 'kw-btn-2');
+  // .kw-btn-1 不会误伤 .kw-btn 的判断
+  assert.equal(pickUniqueClassName('kw-btn', '.kw-btn-1 {}'), 'kw-btn');
+});
+
+test('全部组件默认参数都能生成三种格式（Tailwind 不支持的除外）', () => {
+  for (const c of components) {
+    const html = formatComponent(c.id, undefined, 'html');
+    assert.equal(html.error, undefined, `${c.id} 原生格式失败`);
+    const vue = formatComponent(c.id, undefined, 'vue');
+    assert.equal(vue.error, undefined, `${c.id} Vue 格式失败`);
+    const tw = formatComponent(c.id, undefined, 'tailwind');
+    if (c.tailwindable === false) {
+      assert.ok(tw.error, `${c.id} 应报 Tailwind 不支持`);
+    } else {
+      assert.equal(tw.error, undefined, `${c.id} Tailwind 失败: ${tw.error}`);
+      assert.ok(toTailwindHtml(c.id).html?.includes('class="'), `${c.id} 缺少 class`);
+    }
+  }
 });

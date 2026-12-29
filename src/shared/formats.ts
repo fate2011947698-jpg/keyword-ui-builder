@@ -1,6 +1,6 @@
-import type { ComponentDef, OutputFormat, PageItem, ParamValues } from './types.ts';
+import type { ComponentDef, OutputFormat, PageItem, PageLayout, ParamValues } from './types.ts';
 import { getComponent } from './components.ts';
-import { cssValue, escapeHtml, generateCode } from './generator.ts';
+import { cssValue, escapeHtml, generateCode, isParamSkipped } from './generator.ts';
 
 export interface FormattedOutput {
   /** 给用户看 / 复制 / 插入的最终文本 */
@@ -8,6 +8,9 @@ export interface FormattedOutput {
   /** 无法生成时（如 Tailwind 不支持该组件）给出原因，code 为空串 */
   error?: string;
 }
+
+/** Tailwind v4 浏览器版 CDN（整页文档 / 预览页用） */
+export const TAILWIND_CDN = 'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4';
 
 // ---------------------------------------------------------------------------
 // Tailwind 输出
@@ -18,29 +21,73 @@ function twValue(v: string): string {
   return v.trim().replace(/\s+/g, '_');
 }
 
+const TW_FONT_WEIGHT: Record<string, string> = {
+  '400': 'font-normal',
+  '500': 'font-medium',
+  '600': 'font-semibold',
+  '700': 'font-bold',
+  '800': 'font-extrabold',
+  '900': 'font-black',
+};
+
+const TW_FONT_SIZE: Record<string, string> = {
+  '12px': 'text-xs',
+  '14px': 'text-sm',
+  '16px': 'text-base',
+  '18px': 'text-lg',
+  '20px': 'text-xl',
+  '24px': 'text-2xl',
+  '30px': 'text-3xl',
+  '36px': 'text-4xl',
+  '48px': 'text-5xl',
+};
+
+const TW_RADIUS: Record<string, string> = {
+  '0': 'rounded-none',
+  '0px': 'rounded-none',
+  '4px': 'rounded',
+  '6px': 'rounded-md',
+  '8px': 'rounded-lg',
+  '12px': 'rounded-xl',
+  '16px': 'rounded-2xl',
+  '24px': 'rounded-3xl',
+  '999px': 'rounded-full',
+};
+
 /** CSS 属性 → Tailwind 工具类；返回 null 表示这条声明在 Tailwind 模式里跳过 */
 function twUtility(prop: string, value: string): string | null {
   const v = value.trim();
   if (v === '') return null;
+  const parts = v.split(/\s+/);
   switch (prop) {
     case 'background-color':
       return `bg-[${twValue(v)}]`;
     case 'color':
-      return `text-[${twValue(v)}]`;
     case 'font-size':
+      if (prop === 'font-size' && TW_FONT_SIZE[v]) return TW_FONT_SIZE[v];
       return `text-[${twValue(v)}]`;
     case 'font-weight':
-      return `font-[${twValue(v)}]`;
+      return TW_FONT_WEIGHT[v] ?? `font-[${twValue(v)}]`;
     case 'border-radius':
-      return `rounded-[${twValue(v)}]`;
+      return TW_RADIUS[v] ?? `rounded-[${twValue(v)}]`;
     case 'width':
       return `w-[${twValue(v)}]`;
     case 'height':
       return `h-[${twValue(v)}]`;
-    case 'padding':
+    case 'padding': {
+      // "A B"（上下 左右）拆成 py / px 两个方向工具类
+      if (parts.length === 2) return `px-[${twValue(parts[1])}] py-[${twValue(parts[0])}]`;
       return `p-[${twValue(v)}]`;
-    case 'margin':
-      return `m-[${twValue(v)}]`;
+    }
+    case 'margin': {
+      if (parts.length === 1) return parts[0] === '0' ? 'm-0' : `m-[${twValue(v)}]`;
+      if (parts.length === 2) return `mx-[${twValue(parts[1])}] my-[${twValue(parts[0])}]`;
+      if (parts.length === 3 && parts[0] === '0' && parts[1] === '0') return `mb-[${twValue(parts[2])}]`;
+      return `[margin:${twValue(v)}]`;
+    }
+    case 'text-align':
+      if (v === 'left' || v === 'center' || v === 'right') return `text-${v}`;
+      return `[text-align:${twValue(v)}]`;
     case 'border-color':
       return `border-[${twValue(v)}]`;
     case 'border-left-color':
@@ -54,7 +101,7 @@ function twUtility(prop: string, value: string): string | null {
     case 'line-height':
       return `leading-[${twValue(v)}]`;
     case 'background-image':
-      // 渐变依赖 --kw-grad-* 自定义属性，Tailwind 模式整体跳过
+      // 渐变在 toTailwindHtml 里单独处理；走到这里说明不认识，跳过
       return null;
     case 'border': {
       if (v === 'none') return 'border-0';
@@ -120,9 +167,35 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
     const u = twUtility(prop, value);
     if (u) utilities.push(u);
   }
+
   let skipped = false;
   for (const p of def.params) {
     if (!p.cssProp) continue;
+    if (isParamSkipped(p, merged)) continue;
+
+    // 渐变背景 → Tailwind 原生渐变工具类（from-[..] to-[..] 直接吃参数里的两个颜色）
+    if (p.cssProp === 'background-image') {
+      const gt = String(merged[p.key] ?? '').trim();
+      const dir = gt.includes('135deg') ? 'br' : gt.includes('90deg') ? 'r' : gt.includes('180deg') ? 'b' : null;
+      if (dir) {
+        utilities.push(
+          `bg-linear-to-${dir}`,
+          `from-[${twValue(String(merged.gradFrom ?? ''))}]`,
+          `to-[${twValue(String(merged.gradTo ?? ''))}]`,
+        );
+      }
+      continue;
+    }
+    // 渐变色参数已经在上面的渐变分支里用掉了
+    if (p.cssProp === '--kw-grad-from' || p.cssProp === '--kw-grad-to') continue;
+
+    // 组件自带的专用 Tailwind 映射（hover: / focus: / transition 等）
+    if (p.tw) {
+      const twCls = p.tw(merged[p.key], merged);
+      if (twCls) utilities.push(...(Array.isArray(twCls) ? twCls : [twCls]));
+      continue;
+    }
+
     const v = cssValue(p, merged[p.key]);
     if (v === null) continue;
     const u = twUtility(p.cssProp, v);
@@ -134,7 +207,8 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
   const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
     escapeHtml(key === 'cls' ? cls : String(merged[key] ?? '')),
   );
-  return { html, simplified: Boolean(def.extraCss) || skipped };
+  const simplified = skipped || (Boolean(def.extraCss) && !def.tailwindComplete);
+  return { html, simplified };
 }
 
 // ---------------------------------------------------------------------------
@@ -187,8 +261,48 @@ export function formatComponent(
 }
 
 // ---------------------------------------------------------------------------
+// 插入避让：给要插入的组件挑一个在当前文档里没被用过的类名
+// ---------------------------------------------------------------------------
+
+/** 从 base 开始找第一个在当前文档文本里没出现过的类名（kw-btn → kw-btn-2 → kw-btn-3 …） */
+export function pickUniqueClassName(base: string, documentText: string): string {
+  for (let n = 1; n < 1000; n++) {
+    const name = n === 1 ? base : `${base}-${n}`;
+    if (!documentText.includes(`.${name} {`) && !documentText.includes(`class="${name}"`)) {
+      return name;
+    }
+  }
+  return base;
+}
+
+// ---------------------------------------------------------------------------
 // 整页组装
 // ---------------------------------------------------------------------------
+
+/** 整页布局对应的容器 CSS（选择器固定为 .kw-page） */
+const PAGE_LAYOUT_CSS: Record<PageLayout, string> = {
+  stack: `.kw-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}`,
+  column: `.kw-page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  max-width: 760px;
+  margin: 0 auto;
+}`,
+  row: `.kw-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}`,
+};
 
 export interface GeneratedPage {
   css: string;
@@ -198,15 +312,18 @@ export interface GeneratedPage {
 }
 
 /** 把页面清单生成为原生整页；同类组件的多个实例用 -1/-2 序号类名避免互相干扰 */
-export function generatePage(items: PageItem[]): GeneratedPage {
+export function generatePage(items: PageItem[], layout: PageLayout = 'stack'): GeneratedPage {
   const parts = items.map((item, i) => {
     const def = getComponent(item.componentId);
     const base = def?.className ?? 'kw-item';
     return generateCode(item.componentId, item.values, { className: `${base}-${i + 1}` });
   });
 
-  const css = parts.map((p) => p.css).join('\n\n');
-  const bodyHtml = parts.map((p) => p.html).join('\n');
+  const css = `${parts.map((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout]}`;
+  const inner = parts.map((p) => p.html).join('\n');
+  const bodyHtml = `<main class="kw-page">
+${indentLines(inner, 2)}
+</main>`;
 
   const fullDoc = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -218,10 +335,6 @@ export function generatePage(items: PageItem[]): GeneratedPage {
     body {
       margin: 0;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
       padding: 32px 16px;
       background: #f5f6f8;
       font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -238,7 +351,39 @@ ${indentLines(bodyHtml, 2)}
   return { css, bodyHtml, fullDoc };
 }
 
-export function formatPage(items: PageItem[], format: OutputFormat): FormattedOutput {
+/** 整页 Tailwind：body 与外层容器的工具类取决于布局 */
+function twPageDoc(bodies: string, layout: PageLayout): string {
+  let bodyCls: string;
+  let inner: string;
+  if (layout === 'stack') {
+    bodyCls = 'min-h-screen flex flex-col items-center gap-5 px-4 py-8 bg-[#f5f6f8]';
+    inner = bodies;
+  } else if (layout === 'column') {
+    bodyCls = 'min-h-screen bg-[#f5f6f8] px-4 py-8';
+    inner = `<main class="max-w-[760px] mx-auto flex flex-col gap-5">
+${indentLines(bodies, 2)}
+</main>`;
+  } else {
+    bodyCls = 'min-h-screen bg-[#f5f6f8] px-4 py-8';
+    inner = `<main class="flex flex-wrap items-center justify-center gap-5">
+${indentLines(bodies, 2)}
+</main>`;
+  }
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>关键词 UI · 我的页面（Tailwind）</title>
+  <script src="${TAILWIND_CDN}"></script>
+</head>
+<body class="${bodyCls}">
+${indentLines(inner, 2)}
+</body>
+</html>`;
+}
+
+export function formatPage(items: PageItem[], format: OutputFormat, layout: PageLayout = 'stack'): FormattedOutput {
   if (items.length === 0) return { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' };
 
   if (format === 'tailwind') {
@@ -253,35 +398,10 @@ export function formatPage(items: PageItem[], format: OutputFormat): FormattedOu
     const bodies = items
       .map((it) => toTailwindHtml(it.componentId, it.values).html ?? '')
       .join('\n');
-    const doc = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>关键词 UI · 我的页面（Tailwind）</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="min-h-screen flex flex-col items-center gap-5 px-4 py-8 bg-[#f5f6f8]">
-${indentLines(bodies, 2)}
-</body>
-</html>`;
-    return { code: doc };
+    return { code: twPageDoc(bodies, layout) };
   }
 
-  const page = generatePage(items);
-
-  if (format === 'vue') {
-    const wrapperCss = `.kw-page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-}`;
-    const template = `<div class="kw-page">
-${indentLines(page.bodyHtml, 2)}
-</div>`;
-    return { code: toVueSfc(template, `${page.css}\n\n${wrapperCss}`) };
-  }
-
+  const page = generatePage(items, layout);
+  if (format === 'vue') return { code: toVueSfc(page.bodyHtml, page.css) };
   return { code: page.fullDoc };
 }

@@ -2,8 +2,8 @@ import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import { generateCode } from './shared/generator.ts';
 import { getComponent } from './shared/components.ts';
-import { formatComponent, formatPage, generatePage } from './shared/formats.ts';
-import type { OutputFormat, PageItem, ParamValues } from './shared/types.ts';
+import { formatComponent, formatPage, generatePage, pickUniqueClassName, TAILWIND_CDN } from './shared/formats.ts';
+import type { OutputFormat, PageItem, PageLayout, ParamValues } from './shared/types.ts';
 
 export function activate(context: vscode.ExtensionContext): void {
   const provider = new PanelProvider(context.extensionUri);
@@ -29,6 +29,7 @@ interface PanelMessage {
   componentId?: string;
   values?: ParamValues;
   format?: string;
+  layout?: string;
   items?: PageItem[];
   text?: string;
 }
@@ -37,6 +38,10 @@ const STYLE_LANGS = new Set(['css', 'scss', 'less']);
 
 function parseFormat(raw: unknown): OutputFormat {
   return raw === 'tailwind' || raw === 'vue' ? raw : 'html';
+}
+
+function parseLayout(raw: unknown): PageLayout {
+  return raw === 'column' || raw === 'row' ? raw : 'stack';
 }
 
 function formatLabel(format: OutputFormat): string {
@@ -67,7 +72,7 @@ class PanelProvider implements vscode.WebviewViewProvider {
       if (msg.type === 'insertCode' && typeof msg.componentId === 'string') {
         void this.insertCode(msg.componentId, msg.values ?? {}, parseFormat(msg.format));
       } else if (msg.type === 'insertPage' && Array.isArray(msg.items)) {
-        void this.insertPage(msg.items, parseFormat(msg.format));
+        void this.insertPage(msg.items, parseFormat(msg.format), parseLayout(msg.layout));
       } else if (msg.type === 'copyCode' && typeof msg.text === 'string') {
         void vscode.env.clipboard.writeText(msg.text).then(() => {
           vscode.window.setStatusBarMessage('关键词 UI：代码已复制到剪贴板', 2000);
@@ -95,7 +100,7 @@ class PanelProvider implements vscode.WebviewViewProvider {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>关键词 UI · ${name}（Tailwind）</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="${TAILWIND_CDN}"></script>
 </head>
 <body class="min-h-screen flex items-center justify-center bg-[#f5f6f8] p-6">
 ${inner}
@@ -149,7 +154,9 @@ ${inner}
     // 原生 HTML+CSS
     let result;
     try {
-      result = generateCode(componentId, values);
+      // 文档里已有同名规则（比如同一个按钮插了第二次）时，自动改用唯一类名避免互相覆盖
+      const className = editor ? pickUniqueClassName(def.className, editor.document.getText()) : undefined;
+      result = generateCode(componentId, values, className ? { className } : undefined);
     } catch (err) {
       vscode.window.showErrorMessage(`关键词 UI：生成代码失败 — ${String(err)}`);
       return;
@@ -168,13 +175,15 @@ ${inner}
 
     const ok = await editor.edit((eb) => eb.insert(editor.selection.active, snippet));
     if (ok) {
-      vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}`, 2000);
+      const usedClass = new RegExp(`^\\.([\\w-]+) \\{$`, 'm').exec(result.css)?.[1] ?? def.className;
+      const renamed = usedClass !== def.className ? `（已用唯一类名 .${usedClass} 避免重名）` : '';
+      vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}${renamed}`, 2500);
     } else {
       vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
     }
   }
 
-  private async insertPage(rawItems: PageItem[], format: OutputFormat): Promise<void> {
+  private async insertPage(rawItems: PageItem[], format: OutputFormat, layout: PageLayout): Promise<void> {
     const items: PageItem[] = rawItems
       .filter((it) => it && typeof it.componentId === 'string' && getComponent(it.componentId))
       .map((it) => ({
@@ -186,7 +195,7 @@ ${inner}
       return;
     }
 
-    const out = formatPage(items, format);
+    const out = formatPage(items, format, layout);
     if (out.error) {
       vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
       return;
@@ -203,7 +212,7 @@ ${inner}
 
     let snippet: string;
     if (format === 'html' && isStyleDoc) {
-      snippet = `${generatePage(items).css}\n`;
+      snippet = `${generatePage(items, layout).css}\n`;
     } else {
       snippet = out.code.endsWith('\n') ? out.code : `${out.code}\n`;
     }

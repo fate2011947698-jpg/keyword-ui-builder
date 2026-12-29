@@ -1,7 +1,7 @@
 import { components, getComponent } from '../shared/components.ts';
 import { generateCode } from '../shared/generator.ts';
 import { formatComponent, formatPage, generatePage, type FormattedOutput } from '../shared/formats.ts';
-import type { OutputFormat, ParamDef, ParamValues } from '../shared/types.ts';
+import type { OutputFormat, PageLayout, ParamDef, ParamValues } from '../shared/types.ts';
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -19,6 +19,7 @@ interface PanelState {
   tab: 'component' | 'page';
   selectedId: string;
   format: OutputFormat;
+  pageLayout: PageLayout;
   /** 每个组件各自记住参数 */
   values: Record<string, ParamValues>;
   /** 页面清单：定格的组件 + 参数快照 */
@@ -59,7 +60,9 @@ function loadState(): PanelState {
   }
 
   const tab: 'component' | 'page' = saved?.tab === 'page' ? 'page' : 'component';
-  return { tab, selectedId, format, values, page };
+  const pageLayout: PageLayout =
+    saved?.pageLayout === 'column' || saved?.pageLayout === 'row' ? saved.pageLayout : 'stack';
+  return { tab, selectedId, format, pageLayout, values, page };
 }
 
 const state = loadState();
@@ -96,8 +99,8 @@ app.innerHTML = `
         <label for="format-component">输出格式</label>
         <select id="format-component">
           <option value="html">原生 HTML+CSS</option>
-          <option value="tailwind">Tailwind CSS</option>
-          <option value="vue">Vue 组件</option>
+          <option value="tailwind">Tailwind CSS 工具类</option>
+          <option value="vue">Vue 单文件组件（静态）</option>
         </select>
       </div>
       <pre class="code" id="code"></pre>
@@ -118,6 +121,14 @@ app.innerHTML = `
     </div>
     <div class="block">
       <div class="block-title">整页预览</div>
+      <div class="field-inline">
+        <label for="page-layout">页面布局</label>
+        <select id="page-layout">
+          <option value="stack">居中堆叠</option>
+          <option value="column">纵向靠左（最大 760px）</option>
+          <option value="row">横向排列</option>
+        </select>
+      </div>
       <div class="preview" id="page-preview"></div>
     </div>
     <div class="block">
@@ -126,8 +137,8 @@ app.innerHTML = `
         <label for="format-page">输出格式</label>
         <select id="format-page">
           <option value="html">原生 HTML+CSS</option>
-          <option value="tailwind">Tailwind CSS</option>
-          <option value="vue">Vue 组件</option>
+          <option value="tailwind">Tailwind CSS 工具类</option>
+          <option value="vue">Vue 单文件组件（静态）</option>
         </select>
       </div>
       <pre class="code" id="page-code"></pre>
@@ -168,6 +179,7 @@ const pageInsertBtn = $<HTMLButtonElement>('page-insert');
 const pageCopyBtn = $<HTMLButtonElement>('page-copy');
 const pageClearBtn = $<HTMLButtonElement>('page-clear');
 const formatPageSelect = $<HTMLSelectElement>('format-page');
+const pageLayoutSelect = $<HTMLSelectElement>('page-layout');
 
 // ---------- 关键词网格 ----------
 
@@ -322,12 +334,10 @@ function renderStage(host: HTMLElement, css: string, html: string, page: boolean
   root.innerHTML = '';
 
   const style = document.createElement('style');
+  // 整页模式下布局由生成 css 里的 .kw-page 规则控制，stage 只提供画布
   const layout = page
-    ? `display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-      padding: 24px 12px;
+    ? `display: block;
+      padding: 16px 12px;
       min-height: 200px;`
     : `display: flex;
       align-items: center;
@@ -468,9 +478,13 @@ function renderPage(): void {
     return;
   }
 
-  const page = generatePage(state.page);
+  const page = generatePage(state.page, state.pageLayout);
   renderStage(pagePreviewEl, page.css, page.bodyHtml, true);
-  setCodeOutput(pageCodeEl, formatPage(state.page, state.format), [pageInsertBtn, pageCopyBtn]);
+  setCodeOutput(
+    pageCodeEl,
+    formatPage(state.page, state.format, state.pageLayout),
+    [pageInsertBtn, pageCopyBtn],
+  );
   pageClearBtn.disabled = false;
 }
 
@@ -500,6 +514,12 @@ tabComponentBtn.addEventListener('click', () => switchTab('component'));
 tabPageBtn.addEventListener('click', () => switchTab('page'));
 formatComponentSelect.addEventListener('change', () => onFormatChange(formatComponentSelect.value));
 formatPageSelect.addEventListener('change', () => onFormatChange(formatPageSelect.value));
+pageLayoutSelect.addEventListener('change', () => {
+  const v = pageLayoutSelect.value;
+  state.pageLayout = v === 'column' || v === 'row' ? v : 'stack';
+  save();
+  renderPage();
+});
 
 // ---------- 按钮 ----------
 
@@ -536,6 +556,7 @@ pageInsertBtn.addEventListener('click', () => {
     type: 'insertPage',
     items: state.page,
     format: state.format,
+    layout: state.pageLayout,
   });
 });
 
@@ -568,6 +589,7 @@ pageClearBtn.addEventListener('click', () => {
 
 formatComponentSelect.value = state.format;
 formatPageSelect.value = state.format;
+pageLayoutSelect.value = state.pageLayout;
 renderPalette();
 renderForm();
 updatePageBadge();

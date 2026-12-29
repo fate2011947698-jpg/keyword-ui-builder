@@ -139,7 +139,7 @@ export const components: ComponentDef[] = [
       { key: 'borderColor', label: '边框颜色', type: 'color', cssProp: 'border-color' },
       {
         key: 'focusColor', label: '聚焦边框色', type: 'color', cssProp: '--kw-focus',
-        tw: (v) => `focus:border-[${v}]`,
+        tw: (v) => ['focus:outline-none', `focus:border-[${v}]`],
       },
       { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
       TRANSITION_PARAM,
@@ -166,7 +166,17 @@ export const components: ComponentDef[] = [
     id: 'card',
     name: '卡片',
     className: 'kw-card',
-    tailwindable: false,
+    tailwindComplete: true,
+    // 子元素样式用 Tailwind 任意变体表达（对应 extraCss 里的 .kw-card h3 / .kw-card p）
+    twExtra: [
+      '[&>h3]:m-0',
+      '[&>h3]:mb-[8px]',
+      '[&>h3]:text-base',
+      '[&>p]:m-0',
+      '[&>p]:text-sm',
+      '[&>p]:leading-[1.6]',
+      '[&>p]:text-[#555555]',
+    ],
     params: [
       { key: 'title', label: '标题', type: 'text' },
       { key: 'body', label: '正文', type: 'textarea' },
@@ -185,7 +195,10 @@ export const components: ComponentDef[] = [
       ...GRAD_COLOR_PARAMS,
       { key: 'shadow', label: '阴影', type: 'toggle', cssProp: 'box-shadow', valueOn: '0 6px 20px rgba(0, 0, 0, 0.12)' },
       { key: 'border', label: '边框', type: 'toggle', cssProp: 'border', valueOn: '1px solid #e3e6eb' },
-      { key: 'hoverLift', label: '悬停上浮', type: 'toggle', cssProp: '--kw-hover-y', valueOn: '-4px' },
+      {
+        key: 'hoverLift', label: '悬停上浮', type: 'toggle', cssProp: '--kw-hover-y', valueOn: '-4px',
+        tw: (v) => (v ? 'hover:-translate-y-1' : null),
+      },
     ],
     defaults: {
       title: '卡片标题',

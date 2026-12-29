@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.2.1 — 2026-12-29
+
+- Tailwind 支持卡片：子元素样式用任意变体（`[&>h3]:text-base`、`[&>p]:leading-[1.6]` 等），悬停上浮映射 `hover:-translate-y-1`，渐变映射 `bg-linear-to-br from-.. to-..`；整页 Tailwind 可正常包含卡片
+- Tailwind 输入框补 `focus:outline-none`（对应原生 `outline: none`）
+- 避让统一：唯一类名选择提到三种格式共用入口；`generatePage` / `formatPage` 接收已有文档文本，再次插入整页时序号顺延（kw-btn-1 → kw-btn-2 …）
+- 插入到 .vue 文档时并入已有 `<template>` / `<style>`（纯函数 `planVueInsertion`），连插两次不会叠出两个 SFC 块
+- 修复：Tailwind 类名串不再走 HTML 转义（`[&>h3]` 不会被写成 `[&amp;&gt;h3]`，否则 Tailwind 扫不到候选类），仅转义双引号
+- 单测 37 → 46 个
+
 ## 0.2.0 — 2026-12-29
 
 打磨版：清理生成冗余、提升 Tailwind 输出质量、补排版组件与页面布局。

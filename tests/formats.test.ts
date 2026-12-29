@@ -6,8 +6,17 @@ import {
   formatPage,
   generatePage,
   pickUniqueClassName,
+  planVueInsertion,
   toTailwindHtml,
 } from '../src/shared/formats.ts';
+
+function applyEdits(doc: string, edits: { offset: number; text: string }[]): string {
+  let out = doc;
+  for (const e of [...edits].sort((a, b) => b.offset - a.offset)) {
+    out = out.slice(0, e.offset) + e.text + out.slice(e.offset);
+  }
+  return out;
+}
 
 test('Tailwind：按钮输出规范工具类 + hover / transition 变体', () => {
   const out = formatComponent('button', { bg: '#ff0000', radius: 20 }, 'tailwind');
@@ -33,7 +42,7 @@ test('Tailwind：常用值映射成规范类名（字号 / 圆角）', () => {
   assert.match(out.code, /leading-\[1\.4\]/);
 });
 
-test('Tailwind：输入框边框、宽度、focus 变体', () => {
+test('Tailwind：输入框边框、宽度、focus 变体（含 outline-none）', () => {
   const out = formatComponent('input', undefined, 'tailwind');
   assert.equal(out.error, undefined);
   assert.match(out.code, /border border-solid/);
@@ -42,6 +51,36 @@ test('Tailwind：输入框边框、宽度、focus 变体', () => {
   assert.match(out.code, /text-sm/); // 14px
   assert.match(out.code, /rounded-lg/); // 8px
   assert.match(out.code, /focus:border-\[#4f8cff\]/);
+  assert.match(out.code, /focus:outline-none/);
+});
+
+test('Tailwind：卡片用子元素任意变体 + hover 变体完整表达', () => {
+  const out = formatComponent('card', { hoverLift: true }, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /\[&>h3\]:m-0/);
+  assert.match(out.code, /\[&>h3\]:mb-\[8px\]/);
+  assert.match(out.code, /\[&>h3\]:text-base/);
+  assert.match(out.code, /\[&>p\]:text-sm/);
+  assert.match(out.code, /\[&>p\]:leading-\[1\.6\]/);
+  assert.match(out.code, /\[&>p\]:text-\[#555555\]/);
+  assert.match(out.code, /hover:-translate-y-1/);
+  assert.match(out.code, /bg-\[#ffffff\]/);
+  assert.match(out.code, /w-\[260px\]/);
+  assert.match(out.code, /rounded-xl/);
+  assert.match(out.code, /transition/);
+  assert.ok(!out.code.includes('精简'), '卡片 Tailwind 输出已完整覆盖，不应标注精简');
+
+  const calm = formatComponent('card', { hoverLift: false }, 'tailwind');
+  assert.ok(!calm.code.includes('hover:-translate-y-1'));
+  // 渐变也能映射
+  const grad = formatComponent(
+    'card',
+    { gradType: 'linear-gradient(135deg, var(--kw-grad-from), var(--kw-grad-to))' },
+    'tailwind',
+  );
+  assert.match(grad.code, /bg-linear-to-br/);
+  assert.match(grad.code, /from-\[#ffffff\]/);
+  assert.match(grad.code, /to-\[#eef3ff\]/);
 });
 
 test('Tailwind：渐变背景映射成 bg-linear-to-* + from/to', () => {
@@ -73,12 +112,12 @@ test('Tailwind：新排版组件也能输出', () => {
 });
 
 test('Tailwind：不支持额外样式的组件报错而不是静默出错', () => {
-  for (const id of ['card', 'switch', 'progress', 'divider', 'avatar', 'navbar']) {
+  for (const id of ['switch', 'progress', 'divider', 'avatar', 'navbar']) {
     const out = formatComponent(id, undefined, 'tailwind');
     assert.ok(out.error, `${id} 应当报错`);
     assert.equal(out.code, '');
   }
-  assert.equal(components.find((c) => c.id === 'card')?.tailwindable, false);
+  assert.equal(components.find((c) => c.id === 'switch')?.tailwindable, false);
 });
 
 test('Vue：生成 SFC', () => {
@@ -172,9 +211,22 @@ test('整页格式：vue 生成 SFC', () => {
   assert.ok(vue.code.includes('.kw-page {'));
 });
 
+test('整页 Tailwind：卡片可参与整页输出', () => {
+  const tw = formatPage(
+    [
+      { componentId: 'card', values: {} },
+      { componentId: 'button', values: {} },
+    ],
+    'tailwind',
+  );
+  assert.equal(tw.error, undefined);
+  assert.ok(tw.code.includes('[&>h3]:text-base'));
+  assert.ok(tw.code.includes('hover:brightness-[1.12]'));
+});
+
 test('整页 Tailwind：包含不支持的组件时报错并点名', () => {
-  const out = formatPage([{ componentId: 'card', values: {} }], 'tailwind');
-  assert.ok(out.error?.includes('卡片'));
+  const out = formatPage([{ componentId: 'switch', values: {} }], 'tailwind');
+  assert.ok(out.error?.includes('开关'));
   assert.equal(out.code, '');
 });
 
@@ -194,6 +246,94 @@ test('pickUniqueClassName：避开已存在的规则与类属性', () => {
   assert.equal(pickUniqueClassName('kw-btn', '<button class="kw-btn">x</button>'), 'kw-btn-2');
   // .kw-btn-1 不会误伤 .kw-btn 的判断
   assert.equal(pickUniqueClassName('kw-btn', '.kw-btn-1 {}'), 'kw-btn');
+});
+
+test('整页避让：文档已有类名时接着往后编号', () => {
+  const items = [
+    { componentId: 'button', values: {} },
+    { componentId: 'button', values: {} },
+  ];
+  const page = generatePage(items, 'stack', '.kw-btn-1 {}\n.kw-btn-2 {}');
+  assert.match(page.css, /\.kw-btn-3 \{/);
+  assert.match(page.css, /\.kw-btn-4 \{/);
+  assert.ok(!/\.kw-btn-1 \{/.test(page.css));
+  assert.ok(!/\.kw-btn-2 \{/.test(page.css));
+  // 同一页里两个按钮依旧互不冲突
+  assert.ok(page.fullDoc.includes('class="kw-btn-3"'));
+  assert.ok(page.fullDoc.includes('class="kw-btn-4"'));
+});
+
+test('formatPage 透传 existingText（vue / html）', () => {
+  const items = [{ componentId: 'button', values: {} }];
+  const vue = formatPage(items, 'vue', 'stack', '.kw-btn-1 {}');
+  assert.ok(vue.code.includes('.kw-btn-2 {'));
+  assert.ok(vue.code.includes('class="kw-btn-2"'));
+  const html = formatPage(items, 'html', 'stack', '.kw-btn-1 {}');
+  assert.ok(html.code.includes('.kw-btn-2 {'));
+});
+
+test('formatComponent 接受 className 覆盖（避让统一入口）', () => {
+  const vue = formatComponent('button', undefined, 'vue', { className: 'kw-btn-2' });
+  assert.ok(vue.code.includes('.kw-btn-2 {'));
+  assert.ok(vue.code.includes('class="kw-btn-2"'));
+  const html = formatComponent('button', undefined, 'html', { className: 'kw-btn-2' });
+  assert.ok(html.code.includes('.kw-btn-2 {'));
+});
+
+test('planVueInsertion：并入已有 template 与 style', () => {
+  const doc = `<template>\n  <div>旧内容</div>\n</template>\n\n<style scoped>\n  .old { color: red; }\n</style>\n`;
+  const html = '<button class="kw-btn">点</button>';
+  const css = '.kw-btn {\n  color: red;\n}';
+  const edits = planVueInsertion(doc, html, css, '<template>FALLBACK</template>', 0);
+  assert.equal(edits.length, 2);
+  const merged = applyEdits(doc, edits);
+  assert.equal((merged.match(/<template>/g) ?? []).length, 1);
+  assert.equal((merged.match(/<\/template>/g) ?? []).length, 1);
+  assert.equal((merged.match(/<style/g) ?? []).length, 1);
+  assert.ok(merged.includes(html));
+  assert.ok(merged.includes('.kw-btn {'));
+  assert.ok(merged.includes('.old { color: red; }'));
+  // html 在 </template> 之前、css 在 </style> 之前
+  assert.ok(merged.indexOf(html) < merged.indexOf('</template>'));
+  assert.ok(merged.indexOf('.kw-btn {') < merged.indexOf('</style>'));
+});
+
+test('planVueInsertion：没有 <style> 时在末尾补一个 <style scoped>', () => {
+  const doc = `<template>\n  <div>旧</div>\n</template>\n`;
+  const edits = planVueInsertion(doc, '<button class="kw-btn">点</button>', '.kw-btn { color: red; }', '', 0);
+  const merged = applyEdits(doc, edits);
+  assert.equal((merged.match(/<style scoped>/g) ?? []).length, 1);
+  assert.ok(merged.includes('.kw-btn { color: red; }'));
+  assert.ok(merged.indexOf('</template>') < merged.indexOf('<style scoped>'));
+});
+
+test('planVueInsertion：空文档退回整块 SFC（在光标处）', () => {
+  const sfc = '<template>\n  <button class="kw-btn">点</button>\n</template>\n';
+  const edits = planVueInsertion('hello', '<button/>', '.x {}', sfc, 2);
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].offset, 2);
+  assert.ok(edits[0].text.startsWith('<template>'));
+});
+
+test('planVueInsertion：往同一个 .vue 连插两次只有一个 <template> 和一个 <style>', () => {
+  const doc = `<template>\n  <div>旧</div>\n</template>\n`;
+  const html1 = '<button class="kw-btn">A</button>';
+  const css1 = '.kw-btn {\n  color: red;\n}';
+  const sfc1 = '<template>\n  <button class="kw-btn">A</button>\n</template>\n\n<style scoped>\n  .kw-btn {\n    color: red;\n  }\n</style>\n';
+  const after1 = applyEdits(doc, planVueInsertion(doc, html1, css1, sfc1, 0));
+  assert.equal((after1.match(/<template>/g) ?? []).length, 1);
+  assert.equal((after1.match(/<style/g) ?? []).length, 1);
+
+  const html2 = '<button class="kw-btn-2">B</button>';
+  const css2 = '.kw-btn-2 {\n  color: blue;\n}';
+  const sfc2 = '<template>\n  <button class="kw-btn-2">B</button>\n</template>\n\n<style scoped>\n  .kw-btn-2 {\n    color: blue;\n  }\n</style>\n';
+  const after2 = applyEdits(after1, planVueInsertion(after1, html2, css2, sfc2, 0));
+  assert.equal((after2.match(/<template>/g) ?? []).length, 1);
+  assert.equal((after2.match(/<\/template>/g) ?? []).length, 1);
+  assert.equal((after2.match(/<style/g) ?? []).length, 1);
+  assert.ok(after2.includes(html1));
+  assert.ok(after2.includes(html2));
+  assert.ok(after2.includes('.kw-btn-2 {'));
 });
 
 test('全部组件默认参数都能生成三种格式（Tailwind 不支持的除外）', () => {

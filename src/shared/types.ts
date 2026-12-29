@@ -44,6 +44,8 @@ export interface ComponentDef {
   extraCss?: string;
   /** 是否支持 Tailwind 输出，默认 true；依赖伪元素或子元素样式的组件设为 false */
   tailwindable?: boolean;
+  /** Tailwind 模式的附加工具类（如子元素任意变体 [&>h3]:text-base），用来覆盖 extraCss 表示的子元素/伪元素样式 */
+  twExtra?: string[];
   /** Tailwind 模式已完整覆盖 extraCss（如悬停已映射成 hover: 变体），输出时不再标注「精简版」 */
   tailwindComplete?: boolean;
 }

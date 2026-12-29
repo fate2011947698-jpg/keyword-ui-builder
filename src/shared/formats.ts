@@ -100,6 +100,8 @@ function twUtility(prop: string, value: string): string | null {
       return `accent-[${twValue(v)}]`;
     case 'line-height':
       return `leading-[${twValue(v)}]`;
+    case 'transition':
+      return v === 'none' ? null : 'transition';
     case 'background-image':
       // 渐变在 toTailwindHtml 里单独处理；走到这里说明不认识，跳过
       return null;
@@ -203,9 +205,14 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
     else skipped = true;
   }
 
+  // 组件自带的附加工具类（子元素/伪元素任意变体），覆盖 extraCss 里的对应样式
+  if (def.twExtra) utilities.push(...def.twExtra);
+
   const cls = [...new Set(utilities)].join(' ');
+  // 注意：cls 不能走 escapeHtml——Tailwind 任意变体需要字面量 & 与 >（如 [&>h3]:text-base），
+  // Tailwind 是扫源码文本找候选类的，转成 &amp; 就认不出来了；只转义能破坏属性边界的双引号
   const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
-    escapeHtml(key === 'cls' ? cls : String(merged[key] ?? '')),
+    key === 'cls' ? cls.replace(/"/g, '&quot;') : escapeHtml(String(merged[key] ?? '')),
   );
   const simplified = skipped || (Boolean(def.extraCss) && !def.tailwindComplete);
   return { html, simplified };
@@ -242,6 +249,7 @@ export function formatComponent(
   id: string,
   values: Partial<ParamValues> | undefined,
   format: OutputFormat,
+  opts?: { className?: string },
 ): FormattedOutput {
   const def = getComponent(id);
   if (!def) return { code: '', error: `未知关键词组件: ${id}` };
@@ -255,22 +263,89 @@ export function formatComponent(
     return { code: `${note}\n${tw.html}` };
   }
 
-  const result = generateCode(id, values);
+  const result = generateCode(id, values, opts);
   if (format === 'vue') return { code: toVueSfc(result.html, result.css) };
   return { code: `${result.css}\n\n${result.html}` };
+}
+
+// ---------------------------------------------------------------------------
+// 往 .vue 文档里插入：并入已有 <template> / <style>（纯函数，偏移量基于原文档文本）
+// ---------------------------------------------------------------------------
+
+export interface TextEdit {
+  /** 在原文档文本中的插入偏移 */
+  offset: number;
+  text: string;
+}
+
+function indentBlock(s: string, pad: string): string {
+  return s
+    .split('\n')
+    .map((l) => (l.trim() === '' ? '' : pad + l))
+    .join('\n');
+}
+
+/**
+ * 计算往 .vue 文档里插入组件/整页 html + css 的编辑计划。
+ * 文档已有 <template> 时把 html 并到 </template> 前、css 并到已有 <style> 里（没有则在末尾补一个 <style scoped>）；
+ * 没有骨架（空文件之类）时退回在光标处插入整块 SFC。
+ */
+export function planVueInsertion(
+  documentText: string,
+  html: string,
+  css: string,
+  fallbackSfc: string,
+  cursorOffset: number,
+): TextEdit[] {
+  const tplClose = documentText.indexOf('</template>');
+  if (tplClose < 0) {
+    const snippet = fallbackSfc.endsWith('\n') ? fallbackSfc : `${fallbackSfc}\n`;
+    return [{ offset: cursorOffset, text: snippet }];
+  }
+
+  const edits: TextEdit[] = [];
+
+  // 1) html → </template> 之前（若 </template> 独占行首则插在该行行首并缩进 2 格）
+  const tplLineStart = documentText.lastIndexOf('\n', tplClose) + 1;
+  const tplAtLineStart = documentText.slice(tplLineStart, tplClose).trim() === '';
+  edits.push({
+    offset: tplAtLineStart ? tplLineStart : tplClose,
+    text: `${indentBlock(html, tplAtLineStart ? '  ' : ' ')}\n`,
+  });
+
+  // 2) css → 已有 <style> 块末尾，没有就追加新 <style scoped>
+  const styleOpen = documentText.indexOf('<style');
+  const styleClose = styleOpen >= 0 ? documentText.indexOf('</style>', styleOpen) : -1;
+  if (styleClose >= 0) {
+    const styleLineStart = documentText.lastIndexOf('\n', styleClose) + 1;
+    const styleAtLineStart = documentText.slice(styleLineStart, styleClose).trim() === '';
+    edits.push({
+      offset: styleAtLineStart ? styleLineStart : styleClose,
+      text: `${indentBlock(css, styleAtLineStart ? '  ' : ' ')}\n`,
+    });
+  } else {
+    edits.push({
+      offset: documentText.length,
+      text: `\n\n<style scoped>\n${indentBlock(css, '  ')}\n</style>\n`,
+    });
+  }
+  return edits;
 }
 
 // ---------------------------------------------------------------------------
 // 插入避让：给要插入的组件挑一个在当前文档里没被用过的类名
 // ---------------------------------------------------------------------------
 
-/** 从 base 开始找第一个在当前文档文本里没出现过的类名（kw-btn → kw-btn-2 → kw-btn-3 …） */
+/** 文档文本里是否已经占用了某个类名（出现了对应规则或 class 属性） */
+export function isClassNameTaken(name: string, documentText: string): boolean {
+  return documentText.includes(`.${name} {`) || documentText.includes(`class="${name}"`);
+}
+
+/** 从 base 开始找第一个在当前文档文本里没被占用的类名（kw-btn → kw-btn-2 → kw-btn-3 …） */
 export function pickUniqueClassName(base: string, documentText: string): string {
   for (let n = 1; n < 1000; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
-    if (!documentText.includes(`.${name} {`) && !documentText.includes(`class="${name}"`)) {
-      return name;
-    }
+    if (!isClassNameTaken(name, documentText)) return name;
   }
   return base;
 }
@@ -311,12 +386,23 @@ export interface GeneratedPage {
   fullDoc: string;
 }
 
-/** 把页面清单生成为原生整页；同类组件的多个实例用 -1/-2 序号类名避免互相干扰 */
-export function generatePage(items: PageItem[], layout: PageLayout = 'stack'): GeneratedPage {
-  const parts = items.map((item, i) => {
+/**
+ * 把页面清单生成为原生整页；同类组件的多个实例用 -1/-2 序号类名避免互相干扰。
+ * existingText 传当前文档已有文本时，会跳过已被占用的类名（再次插入整页不会覆盖旧规则）。
+ */
+export function generatePage(items: PageItem[], layout: PageLayout = 'stack', existingText = ''): GeneratedPage {
+  const used = new Set<string>();
+  const parts = items.map((item) => {
     const def = getComponent(item.componentId);
     const base = def?.className ?? 'kw-item';
-    return generateCode(item.componentId, item.values, { className: `${base}-${i + 1}` });
+    let n = 1;
+    let className = `${base}-${n}`;
+    while (used.has(className) || isClassNameTaken(className, existingText)) {
+      n++;
+      className = `${base}-${n}`;
+    }
+    used.add(className);
+    return generateCode(item.componentId, item.values, { className });
   });
 
   const css = `${parts.map((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout]}`;
@@ -383,7 +469,12 @@ ${indentLines(inner, 2)}
 </html>`;
 }
 
-export function formatPage(items: PageItem[], format: OutputFormat, layout: PageLayout = 'stack'): FormattedOutput {
+export function formatPage(
+  items: PageItem[],
+  format: OutputFormat,
+  layout: PageLayout = 'stack',
+  existingText = '',
+): FormattedOutput {
   if (items.length === 0) return { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' };
 
   if (format === 'tailwind') {
@@ -401,7 +492,7 @@ export function formatPage(items: PageItem[], format: OutputFormat, layout: Page
     return { code: twPageDoc(bodies, layout) };
   }
 
-  const page = generatePage(items, layout);
+  const page = generatePage(items, layout, existingText);
   if (format === 'vue') return { code: toVueSfc(page.bodyHtml, page.css) };
   return { code: page.fullDoc };
 }

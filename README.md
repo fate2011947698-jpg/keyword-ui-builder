@@ -35,11 +35,11 @@ npm test             # 生成器 + 格式化单测（node --test）
 
 插入规则：
 
-- 原生 `.html` 编辑器：在光标处插入 `<style>` 块 + 标签；**若文档里已有同名规则（`.kw-btn {`）会自动改用 `.kw-btn-2` 等唯一类名**
+- 原生 `.html` 编辑器：在光标处插入 `<style>` 块 + 标签；**若文档里已有同名规则（`.kw-btn {`）会自动改用 `.kw-btn-2` 等唯一类名**（三种格式与整页插入都会避让，再次插入整页时序号顺延）
 - 原生 `.css/.scss/.less` 编辑器：只插入 CSS 规则
 - 没有打开编辑器：新建未命名整页文档直接看效果（Tailwind 会带上 v4 CDN 脚本）
-- Tailwind 输出：规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/开关/进度条/分割线/头像/导航栏依赖伪元素或子元素样式，不支持时会给出提示
-- Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件（无 props/逻辑，需要交互请在此基础上改）
+- Tailwind 输出：规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片用子元素任意变体（`[&>h3]:text-base` 等）完整支持；开关/进度条/分割线/头像/导航栏暂不支持，会给出提示
+- Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
 
 ## 增加新关键词
 
@@ -48,7 +48,7 @@ npm test             # 生成器 + 格式化单测（node --test）
 - 参数类型：`color / text / textarea / number / select / toggle`，填了 `cssProp` 的会变成对应 CSS 声明
 - `cssProp` 也可以是 CSS 自定义属性（如 `--kw-on`），配合 `extraCss` 里的 `var(--kw-on)` 实现伪元素、悬停、子元素等效果
 - 条件输出：`skipValue`（值为 X 时不输出，如纯色不出 `background-image: none`）、`skipIf`（另一个参数为 X 时不输出，如渐变色只在选了渐变时生效）
-- Tailwind：`tw` 给参数写专用映射（如 `hover:brightness-[..]`）；`tailwindable: false` 表示不支持；`tailwindComplete: true` 表示 `extraCss` 已被 `tw` 完整覆盖
+- Tailwind：`tw` 给参数写专用映射（如 `hover:brightness-[..]`）；`twExtra` 附静态工具类（如子元素任意变体 `[&>h3]:text-base`）；`tailwindable: false` 表示不支持；`tailwindComplete: true` 表示 `extraCss` 已被完整覆盖
 - HTML 模板里 `{{cls}}` 是最终类名，`{{key}}` 是参数值（自动 HTML 转义）
 - 约定：主选择器自身的声明放 `baseCss` / 参数里，`extraCss` 只写主选择器以外的规则块（测试会检查主规则只出现一次）
 
@@ -65,7 +65,7 @@ src/shared/formats.ts     Tailwind / Vue / 整页组装 格式化生成器
 src/webview/main.ts       面板端：标签页、关键词网格、表单、Shadow DOM 预览、页面清单
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器与格式化单测（37 个）
+tests/                    生成器与格式化单测（46 个）
 examples/sample.html      手动试用页
 .github/workflows/ci.yml  CI：typecheck + build + test
 ```
@@ -74,6 +74,6 @@ examples/sample.html      手动试用页
 
 - 插入的代码是一次性快照，没有与面板的双向绑定（已用唯一类名避开重复插入冲突）
 - 整页是平铺清单，不支持组件嵌套（做布局容器需要树形模型）
-- Tailwind 输出不支持依赖伪元素/子元素的 6 个组件
+- Tailwind 输出暂不支持 开关/进度条/分割线/头像/导航栏 这 5 个组件（依赖伪元素，可用同样的 `tw` / `twExtra` 机制补）
 - Vue 输出是静态片段，没有 props / 响应式
-- webview 端暂无自动化测试
+- webview 端暂无自动化测试；暂无 ESLint

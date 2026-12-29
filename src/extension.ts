@@ -2,7 +2,14 @@ import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import { generateCode } from './shared/generator.ts';
 import { getComponent } from './shared/components.ts';
-import { formatComponent, formatPage, generatePage, pickUniqueClassName, TAILWIND_CDN } from './shared/formats.ts';
+import {
+  formatComponent,
+  formatPage,
+  generatePage,
+  pickUniqueClassName,
+  planVueInsertion,
+  TAILWIND_CDN,
+} from './shared/formats.ts';
 import type { OutputFormat, PageItem, PageLayout, ParamValues } from './shared/types.ts';
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -122,9 +129,17 @@ ${inner}
     const editor = this.pickEditor();
     const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
-    // Tailwind / Vue 格式：直接插格式化后的代码
+    // 三个格式共用：Tailwind 输出只有工具类；html / vue 输出都挑一个目标文档里没被占用的唯一类名
+    const className =
+      editor && format !== 'tailwind'
+        ? pickUniqueClassName(def.className, editor.document.getText())
+        : undefined;
+    const renameNote = className && className !== def.className ? `（已用唯一类名 .${className} 避免重名）` : '';
+    const classOpts = className ? { className } : undefined;
+
+    // Tailwind / Vue 格式
     if (format !== 'html') {
-      const out = formatComponent(componentId, values, format);
+      const out = formatComponent(componentId, values, format, classOpts);
       if (out.error) {
         vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
         return;
@@ -141,10 +156,24 @@ ${inner}
         vscode.window.setStatusBarMessage(`关键词 UI：已新建「${def.name}」预览页`, 2500);
         return;
       }
+      // 目标本身就是 .vue 文档：并入它已有的 <template> / <style>，不再叠一整块 SFC
+      if (format === 'vue' && editor.document.languageId === 'vue') {
+        const native = generateCode(componentId, values, classOpts);
+        const ok = await this.insertIntoVueDoc(editor, native.html, native.css, out.code);
+        if (ok) {
+          vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}（Vue）${renameNote}`, 2500);
+        } else {
+          vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
+        }
+        return;
+      }
       const snippet = out.code.endsWith('\n') ? out.code : `${out.code}\n`;
       const ok = await editor.edit((eb) => eb.insert(editor.selection.active, snippet));
       if (ok) {
-        vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}（${formatLabel(format)}）`, 2000);
+        vscode.window.setStatusBarMessage(
+          `关键词 UI：已插入 ${def.name}（${formatLabel(format)}）${renameNote}`,
+          2500,
+        );
       } else {
         vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
       }
@@ -154,9 +183,7 @@ ${inner}
     // 原生 HTML+CSS
     let result;
     try {
-      // 文档里已有同名规则（比如同一个按钮插了第二次）时，自动改用唯一类名避免互相覆盖
-      const className = editor ? pickUniqueClassName(def.className, editor.document.getText()) : undefined;
-      result = generateCode(componentId, values, className ? { className } : undefined);
+      result = generateCode(componentId, values, classOpts);
     } catch (err) {
       vscode.window.showErrorMessage(`关键词 UI：生成代码失败 — ${String(err)}`);
       return;
@@ -175,12 +202,32 @@ ${inner}
 
     const ok = await editor.edit((eb) => eb.insert(editor.selection.active, snippet));
     if (ok) {
-      const usedClass = new RegExp(`^\\.([\\w-]+) \\{$`, 'm').exec(result.css)?.[1] ?? def.className;
-      const renamed = usedClass !== def.className ? `（已用唯一类名 .${usedClass} 避免重名）` : '';
-      vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}${renamed}`, 2500);
+      vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}${renameNote}`, 2500);
     } else {
       vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
     }
+  }
+
+  /** 往 .vue 文档里插入组件/整页：并入已有 <template> / <style>，没有骨架时插入整块 SFC */
+  private async insertIntoVueDoc(
+    editor: vscode.TextEditor,
+    html: string,
+    css: string,
+    fallbackSfc: string,
+  ): Promise<boolean> {
+    const doc = editor.document;
+    const edits = planVueInsertion(
+      doc.getText(),
+      html,
+      css,
+      fallbackSfc,
+      doc.offsetAt(editor.selection.active),
+    );
+    return editor.edit((eb) => {
+      for (const e of edits) {
+        eb.insert(doc.positionAt(e.offset), e.text);
+      }
+    });
   }
 
   private async insertPage(rawItems: PageItem[], format: OutputFormat, layout: PageLayout): Promise<void> {
@@ -195,14 +242,16 @@ ${inner}
       return;
     }
 
-    const out = formatPage(items, format, layout);
+    const editor = this.pickEditor();
+    const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
+    // 扫一遍目标文档：再次插入整页时接着往后编号（kw-btn-1 → kw-btn-2 …）
+    const existingText = editor && format !== 'tailwind' ? editor.document.getText() : '';
+
+    const out = formatPage(items, format, layout, existingText);
     if (out.error) {
       vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
       return;
     }
-
-    const editor = this.pickEditor();
-    const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
     if (!editor) {
       await this.openUntitled(format === 'vue' ? 'vue' : 'html', out.code);
@@ -210,9 +259,20 @@ ${inner}
       return;
     }
 
+    if (format === 'vue' && editor.document.languageId === 'vue') {
+      const page = generatePage(items, layout, existingText);
+      const ok = await this.insertIntoVueDoc(editor, page.bodyHtml, page.css, out.code);
+      if (ok) {
+        vscode.window.setStatusBarMessage(`关键词 UI：已插入整页（${items.length} 个组件，Vue）`, 2000);
+      } else {
+        vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
+      }
+      return;
+    }
+
     let snippet: string;
     if (format === 'html' && isStyleDoc) {
-      snippet = `${generatePage(items, layout).css}\n`;
+      snippet = `${generatePage(items, layout, existingText).css}\n`;
     } else {
       snippet = out.code.endsWith('\n') ? out.code : `${out.code}\n`;
     }

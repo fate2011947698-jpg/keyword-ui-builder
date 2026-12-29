@@ -263,6 +263,17 @@ test('整页避让：文档已有类名时接着往后编号', () => {
   assert.ok(page.fullDoc.includes('class="kw-btn-4"'));
 });
 
+test('整页避让：容器 .kw-page 也参与避让', () => {
+  const items = [{ componentId: 'button', values: {} }];
+  const page = generatePage(items, 'stack', '.kw-page {\n  display: block;\n}');
+  assert.match(page.css, /\.kw-page-2 \{/);
+  assert.ok(!/^\.kw-page \{/m.test(page.css));
+  assert.ok(page.bodyHtml.includes('<main class="kw-page-2">'));
+  // 文档里只有 .kw-page-2 时，.kw-page 仍然可用
+  const page2 = generatePage(items, 'stack', '.kw-page-2 {}');
+  assert.ok(page2.bodyHtml.includes('<main class="kw-page">'));
+});
+
 test('formatPage 透传 existingText（vue / html）', () => {
   const items = [{ componentId: 'button', values: {} }];
   const vue = formatPage(items, 'vue', 'stack', '.kw-btn-1 {}');

@@ -354,15 +354,15 @@ export function pickUniqueClassName(base: string, documentText: string): string 
 // 整页组装
 // ---------------------------------------------------------------------------
 
-/** 整页布局对应的容器 CSS（选择器固定为 .kw-page） */
-const PAGE_LAYOUT_CSS: Record<PageLayout, string> = {
-  stack: `.kw-page {
+/** 整页布局对应的容器 CSS；容器类名同样参与避让（默认 .kw-page，已存在时为 .kw-page-2 …） */
+const PAGE_LAYOUT_CSS: Record<PageLayout, (cls: string) => string> = {
+  stack: (cls) => `.${cls} {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 20px;
 }`,
-  column: `.kw-page {
+  column: (cls) => `.${cls} {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -370,7 +370,7 @@ const PAGE_LAYOUT_CSS: Record<PageLayout, string> = {
   max-width: 760px;
   margin: 0 auto;
 }`,
-  row: `.kw-page {
+  row: (cls) => `.${cls} {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -405,9 +405,11 @@ export function generatePage(items: PageItem[], layout: PageLayout = 'stack', ex
     return generateCode(item.componentId, item.values, { className });
   });
 
-  const css = `${parts.map((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout]}`;
+  // 容器类名也避让：目标文档已有 .kw-page 规则时改用 .kw-page-2 …
+  const wrapperClass = pickUniqueClassName('kw-page', existingText);
+  const css = `${parts.map((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout](wrapperClass)}`;
   const inner = parts.map((p) => p.html).join('\n');
-  const bodyHtml = `<main class="kw-page">
+  const bodyHtml = `<main class="${wrapperClass}">
 ${indentLines(inner, 2)}
 </main>`;
 

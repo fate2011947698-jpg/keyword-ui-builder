@@ -3,9 +3,13 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Version](https://img.shields.io/badge/version-0.2.1-brightgreen)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.2-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
+
+![实时预览与生成的代码](docs/images/screenshot-preview.png)
+
+*调参数 → 实时预览 → 生成的代码同步刷新 → 一键插入到编辑器*
 
 ## ✨ 功能特性
 
@@ -14,7 +18,7 @@
 - **三种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件
 - **页面清单**：把调好的组件「加入清单」，↑↓ 排序、✕ 移除，三种页面布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- **零运行时依赖**，产物小；46 个单测 + GitHub Actions CI
+- **零运行时依赖**，产物小；47 个单测 + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -25,7 +29,7 @@
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.2.1.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.2.2.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式二：源码运行 / 调试**
@@ -46,13 +50,15 @@ code --extensionDevelopmentPath="<本仓库路径>"
 
 ## 🚀 快速上手
 
+![组件页：关键词网格与参数表单](docs/images/screenshot-panel.png)
+
 **「组件」页**：选一个关键词 → 改参数（预览实时变化）→ 选输出格式 → 「插入到编辑器」或「复制代码」。点「＋ 加入页面清单」把当前组件和参数定格下来，攒进页面清单。
 
 **「页面清单」页**：列表里 ↑ ↓ 排序、✕ 移除；选择**页面布局**；整页预览；一键插入/复制整页（整页里同类组件的多个实例自动用 `-1`、`-2` 序号类名避免互相干扰）。
 
 插入规则：
 
-- 原生 `.html` 编辑器：在光标处插入 `<style>` 块 + 标签；**若文档里已有同名规则（`.kw-btn {`）会自动改用 `.kw-btn-2` 等唯一类名**（三种格式与整页插入都会避让，再次插入整页时序号顺延）
+- 原生 `.html` 编辑器：在光标处插入 `<style>` 块 + 标签；**若文档里已有同名规则（`.kw-btn {`）会自动改用 `.kw-btn-2` 等唯一类名**（三种格式与整页插入都会避让，再次插入整页时序号顺延，整页容器 `.kw-page` 也参与避让）
 - 原生 `.css/.scss/.less` 编辑器：只插入 CSS 规则
 - 没有打开编辑器：新建未命名整页文档直接看效果（Tailwind 会带上 v4 CDN 脚本）
 - Tailwind 输出：规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片用子元素任意变体（`[&>h3]:text-base` 等）完整支持；开关/进度条/分割线/头像/导航栏暂不支持，会给出提示
@@ -94,7 +100,7 @@ src/shared/formats.ts     Tailwind / Vue / 整页组装 / 避让 / .vue 并入 �
 src/webview/main.ts       面板端：标签页、关键词网格、表单、Shadow DOM 预览、页面清单
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器与格式化单测（46 个）
+tests/                    生成器与格式化单测（47 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南

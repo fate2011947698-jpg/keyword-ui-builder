@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.2 — 2026-12-29
+
+- 整页容器类名 `.kw-page` 参与唯一避让：往同一文档再插一页时改用 `.kw-page-2`，不再出现两份冲突的容器规则
+- README 增加真实界面截图（`docs/images/`）；安装说明指向最新 Release
+
 ## 0.2.1 — 2026-12-29
 
 - Tailwind 支持卡片：子元素样式用任意变体（`[&>h3]:text-base`、`[&>p]:leading-[1.6]` 等），悬停上浮映射 `hover:-translate-y-1`，渐变映射 `bg-linear-to-br from-.. to-..`；整页 Tailwind 可正常包含卡片

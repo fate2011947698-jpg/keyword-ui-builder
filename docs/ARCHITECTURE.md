@@ -113,7 +113,7 @@
 ## 整页组装与类名避让
 
 - `generatePage(items, layout, existingText)`：每个清单项用 `基类-序号` 的唯一类名（`kw-btn-1`、`kw-btn-2`）；`existingText` 传入目标文档文本时，已占用的类名会被跳过，序号顺延（再次插入整页不会覆盖旧规则）
-- 三种布局（`stack` 居中堆叠 / `column` 纵向靠左 760px / `row` 横向排列）由固定容器 `.kw-page` 的 CSS 规则控制；Tailwind 版改由 body / main 的工具类表达
+- 三种布局（`stack` 居中堆叠 / `column` 纵向靠左 760px / `row` 横向排列）由容器 `.kw-page` 的 CSS 规则控制；容器类名同样参与避让（文档已有 `.kw-page {` 时为 `.kw-page-2`）；Tailwind 版改由 body / main 的工具类表达
 - 单组件插入同样避让：`pickUniqueClassName(base, documentText)` 检查 `.name {` 与 `class="name"`，三种输出格式共用这个入口
 - 插入到 `.vue` 文档：`planVueInsertion(documentText, html, css, fallbackSfc, cursorOffset)` 返回纯文本编辑计划（偏移 + 文本）——有 `<template>` 就把 html 并到 `</template>` 前、有 `<style>` 就把 css 并进去（没有则末尾补 `<style scoped>`）；没有骨架（空文件）退回插入整块 SFC。因为是纯函数，可以直接单测「连插两次只有一个 `<template>`」
 

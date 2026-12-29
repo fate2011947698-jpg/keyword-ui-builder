@@ -1,9 +1,11 @@
 src/**
 tests/**
 examples/**
+docs/**
 .github/**
 node_modules/**
 dist/*.map
 esbuild.mjs
 tsconfig.json
+CONTRIBUTING.md
 *.vsix

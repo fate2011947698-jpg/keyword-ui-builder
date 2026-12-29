@@ -1,0 +1,143 @@
+# 架构说明
+
+这份文档讲清楚三件事：整个插件怎么组成、代码怎么从参数变成最终产物、以及为什么这么设计。读完你应该能自己加组件或改造生成器。
+
+## 总览
+
+```
+┌──────────────────────── VS Code 窗口 ────────────────────────┐
+│                                                              │
+│  侧边栏 webview 面板（src/webview/main.ts + media/）           │
+│   ├─ 关键词网格（14 个组件）                                   │
+│   ├─ 参数表单（色块 / 滑块 / 下拉 / 开关 / 文本）                 │
+│   ├─ Shadow DOM 实时预览                                      │
+│   ├─ 输出格式选择（原生 / Tailwind / Vue）                      │
+│   └─ 页面清单（排序、整页预览、页面布局）                        │
+│           │                                                    │
+│           │  postMessage：insertCode / insertPage / copyCode  │
+│           ▼                                                    │
+│  扩展宿主（src/extension.ts）                                   │
+│   ├─ WebviewViewProvider + CSP(nonce) + localResourceRoots     │
+│   ├─ 取"当前应插入的编辑器"（activeTextEditor ?? lastEditor）    │
+│   ├─ 唯一类名避让 / .vue 并入 / 新建预览文档                     │
+│   └─ 调 shared 层生成最终文本                                   │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+              ▲ 两端同源引用（esbuild 双入口打包）
+              │
+        src/shared/（纯逻辑，无 vscode / DOM 依赖）
+        ├─ types.ts       类型定义
+        ├─ components.ts  组件注册表（数据为主 + 参数级 tw 映射）
+        ├─ generator.ts   原生生成：参数 → HTML / CSS / 整页预览
+        └─ formats.ts     Tailwind 转换、Vue SFC、整页组装、避让、.vue 并入计划
+```
+
+**为什么预览和插入不会「预览好看、插进去不一样」**：面板端（webview.js）和扩展端（extension.cjs）由 esbuild 分别打包，但引用的是同一份 `src/shared` 代码。面板展示的代码和点击按钮后真正插入的代码走的是同一条生成管线。
+
+打包配置见 `esbuild.mjs`：
+
+| 入口 | 产物 | 环境 | 格式 |
+| --- | --- | --- | --- |
+| `src/extension.ts` | `dist/extension.cjs` | Node（扩展宿主，`vscode` 外部化） | CJS |
+| `src/webview/main.ts` | `dist/webview.js` | 浏览器（webview，`<script nonce>` 加载） | IIFE |
+
+项目 `package.json` 是 `"type": "module"`（让 Node 测试直接跑 `.ts` 无警告），所以扩展宿主入口显式用 `.cjs` 后缀。
+
+## 数据模型
+
+核心是 `src/shared/types.ts` 里的两个接口：
+
+### `ParamDef`（一个可调参数）
+
+| 字段 | 作用 |
+| --- | --- |
+| `key` / `label` / `type` | 参数键、表单标签、控件类型（`color` `text` `textarea` `number` `select` `toggle`） |
+| `cssProp` / `unit` | 映射到的 CSS 属性（也可以是自定义属性 `--kw-*`）和单位 |
+| `min` / `max` / `step` / `options` | 数值范围或下拉选项 |
+| `valueOn` | toggle 打开时写入的 CSS 值 |
+| `skipValue` | 本体值等于它时不输出声明（如背景类型选「纯色」不出 `background-image`） |
+| `skipIf` | 另一个参数等于某值时跳过本参数（如渐变色只在选了渐变时输出） |
+| `tw` | Tailwind 模式专用映射回调，返回工具类或 `null` |
+
+### `ComponentDef`（一个关键词组件）
+
+| 字段 | 作用 |
+| --- | --- |
+| `id` / `name` / `className` | 组件 id、中文名、默认类名（如 `kw-btn`） |
+| `params` / `defaults` | 参数定义与默认值 |
+| `html` | HTML 模板：`{{cls}}` = 最终类名，`{{key}}` = 参数值（自动 HTML 转义） |
+| `baseCss` | 主规则体内固定不变的声明 |
+| `extraCss` | 主选择器**以外**的规则块（`:hover`、`::before`、子元素），`{{cls}}` 会被替换 |
+| `tailwindable` | `false` 表示 Tailwind 模式不支持（会给出明确报错） |
+| `twExtra` | Tailwind 模式附加的静态工具类（如子元素任意变体 `[&>h3]:text-base`） |
+| `tailwindComplete` | `true` 表示 `extraCss` 已被 Tailwind 映射完整覆盖，不再标注「精简」 |
+
+约定：**主选择器自身的声明只放 `baseCss` / 参数生成里**，`extraCss` 不重复定义主选择器——单测 `每个组件的主规则只出现一次` 会盯着这条。
+
+## 生成管线（原生）
+
+`generateCode(id, values, { className? })`：
+
+1. 合并默认值与传入值（`undefined` 视为未传）
+2. 按顺序拼 CSS 声明：`baseCss` → 逐个有 `cssProp` 的参数（先过 `skipValue` / `skipIf` 判断，再过 `cssValue` 取值）
+3. 拼主规则 `.cls { ... }`，追加以 `{{cls}}` 替换后的 `extraCss`
+4. HTML 模板占位符替换：`{{cls}}` → 最终类名，其余 `{{key}}` → `escapeHtml(值)`
+5. 生成整页 `previewDoc`（无编辑器时插入用）
+
+### CSS 自定义属性技巧
+
+原生 CSS 主规则表达不了伪元素 / 悬停 / 子元素样式，统一模式是：
+
+1. 参数映射到自定义属性：`{ key: 'onColor', cssProp: '--kw-on' }`
+2. `extraCss` 里用 `var(--kw-on)` 写 `:checked`、`::before`、`:hover` 等规则
+3. 条件参数用 `skipValue` / `skipIf` 避免输出用不到的变量
+
+开关（`::before` 滑块 + `:checked`）、进度条（子元素宽度 `--kw-fill`）、按钮悬停（`--kw-hover-b` / `--kw-hover-y`）都靠这个模式，schema 本身不需要为它们开特例。
+
+## Tailwind 转换
+
+`toTailwindHtml(id, values)` 把一个组件变成「class 里全是 Tailwind 工具类」的 HTML：
+
+1. **`baseCss` 与参数声明** → `twUtility(prop, value)` 映射：
+   - 常规值映射规范类：`font-weight: 600` → `font-semibold`，`font-size: 14px` → `text-sm`，`border-radius: 8px` → `rounded-lg`，`padding: 10px 22px` → `px-[22px] py-[10px]`，`margin: 0 0 12px` → `mb-[12px]` 等
+   - 未命中映射表的走兜底：Tailwind 任意属性 `[prop:value]`（空格转下划线）
+   - `--kw-*` 自定义属性在 Tailwind 模式跳过（它们的值是给 `extraCss` 用的）
+2. **渐变参数**特殊处理：`background-image` + `gradType` → `bg-linear-to-br from-[起色] to-[终色]`
+3. **`p.tw` 回调**接管单个参数：`hoverBright` → `hover:brightness-[1.12]`，`focusColor` → `focus:outline-none focus:border-[#4f8cff]`，`transition` → `transition`
+4. **`twExtra`** 追加静态工具类：卡片的子元素样式用任意变体表达（`[&>h3]:text-base`、`[&>p]:leading-[1.6]` 等）
+
+> 注意：类名串**不能**走 `escapeHtml`——Tailwind 是扫源码文本找候选类的，`[&>h3]` 被转义成 `[&amp;&gt;h3]` 就认不出来了。只转义双引号防止属性逃逸。
+
+`tailwindable: false` 的组件（开关 / 进度条 / 分割线 / 头像 / 导航栏）在 Tailwind 模式下直接报错并说明原因，不会静默产出坏代码。
+
+## 整页组装与类名避让
+
+- `generatePage(items, layout, existingText)`：每个清单项用 `基类-序号` 的唯一类名（`kw-btn-1`、`kw-btn-2`）；`existingText` 传入目标文档文本时，已占用的类名会被跳过，序号顺延（再次插入整页不会覆盖旧规则）
+- 三种布局（`stack` 居中堆叠 / `column` 纵向靠左 760px / `row` 横向排列）由固定容器 `.kw-page` 的 CSS 规则控制；Tailwind 版改由 body / main 的工具类表达
+- 单组件插入同样避让：`pickUniqueClassName(base, documentText)` 检查 `.name {` 与 `class="name"`，三种输出格式共用这个入口
+- 插入到 `.vue` 文档：`planVueInsertion(documentText, html, css, fallbackSfc, cursorOffset)` 返回纯文本编辑计划（偏移 + 文本）——有 `<template>` 就把 html 并到 `</template>` 前、有 `<style>` 就把 css 并进去（没有则末尾补 `<style scoped>`）；没有骨架（空文件）退回插入整块 SFC。因为是纯函数，可以直接单测「连插两次只有一个 `<template>`」
+
+## 安全
+
+- **HTML 文本全量转义**：`escapeHtml` 覆盖 `& < > " '`；模板占位符值一律过一遍
+- **CSS 值注入拦截**：`cssValue` 对含 `; { } < >` 或换行的值直接丢弃该条声明
+- **Tailwind 类名串**：只转义 `"`（理由见上）
+- **webview CSP**：`default-src 'none'; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-…'`，脚本带 nonce，`localResourceRoots` 只开放 `dist/` 和 `media/`
+- **扩展端不信 webview 产物**：webview 只发「组件 id + 参数值」，最终文本在扩展端用同一份 shared 代码重新生成；插入前校验组件 id、格式、布局、清单项
+
+## 测试
+
+`npm test` 用 Node 22.6+ 原生的 TypeScript 类型擦除直接跑 `tests/*.test.ts`（`node --test`），不依赖测试框架：
+
+- `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
+- `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、唯一类名避让、`planVueInsertion` 合并逻辑、全组件三格式冒烟
+
+CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `typecheck` → `build` → `test`。
+
+## 已知限制与后续方向
+
+- 插入的代码是一次性快照（无双向绑定）——需要 source map / AST 级方案
+- 整页是平铺清单，不支持嵌套布局——需要树形模型 + 拖拽
+- 开关 / 进度条 / 分割线 / 头像 / 导航栏 尚未补 Tailwind 映射（机制已就绪，用 `tw` / `twExtra` 即可）
+- Vue 输出是静态 SFC，无 props / 响应式
+- webview 端暂无自动化测试（需要把 `main.ts` 顶层 DOM 操作拆成 `init()`）

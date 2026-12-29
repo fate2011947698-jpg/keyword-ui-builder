@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.4 — 2026-12-29
+
+- 补齐 Marketplace 元信息：128×128 图标（`media/icon.png`）、`keywords`、分类改为 Snippets / Education / Other、`galleryBanner`、更完整的 `description`
+- 首次发布 0.2.3 后由 Release 触发的 Trusted Publishing 自动发布（GitHub OIDC，无 PAT）
+
 ## 0.2.3 — 2026-12-29
 
 - 声明 `capabilities.untrustedWorkspaces.supported: true`：在受限模式（未信任工作区，例如只打开一个单独的 .html 文件）下也显示「关键词 UI」面板并可用（插件不执行任何工作区代码）

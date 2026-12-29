@@ -11,7 +11,7 @@ export function escapeHtml(str: string): string {
 }
 
 /** 单个参数 → CSS 声明值；返回 null 表示不输出这条声明 */
-function cssValue(def: ParamDef, raw: string | number | boolean | undefined): string | null {
+export function cssValue(def: ParamDef, raw: string | number | boolean | undefined): string | null {
   if (def.type === 'toggle') {
     return raw ? (def.valueOn ?? null) : null;
   }
@@ -23,9 +23,20 @@ function cssValue(def: ParamDef, raw: string | number | boolean | undefined): st
   return def.unit ? `${str}${def.unit}` : str;
 }
 
-export function generateCode(id: string, values?: Partial<ParamValues>): CodeResult {
+export interface GenerateOptions {
+  /** 覆盖组件默认类名（整页组装时用来给同类组件的多个实例起唯一类名） */
+  className?: string;
+}
+
+export function generateCode(
+  id: string,
+  values?: Partial<ParamValues>,
+  opts?: GenerateOptions,
+): CodeResult {
   const def = getComponent(id);
   if (!def) throw new Error(`未知关键词组件: ${id}`);
+
+  const className = opts?.className ?? def.className;
 
   const merged: ParamValues = { ...def.defaults };
   if (values) {
@@ -41,12 +52,12 @@ export function generateCode(id: string, values?: Partial<ParamValues>): CodeRes
     const v = cssValue(p, merged[p.key]);
     if (v !== null) decls.push(`${p.cssProp}: ${v};`);
   }
-  let css = `.${def.className} {\n${decls.map((d) => `  ${d}`).join('\n')}\n}`;
-  if (def.extraCss) css += `\n\n${def.extraCss}`;
+  let css = `.${className} {\n${decls.map((d) => `  ${d}`).join('\n')}\n}`;
+  if (def.extraCss) css += `\n\n${def.extraCss.replaceAll('{{cls}}', className)}`;
 
-  // HTML：模板占位符替换，所有值都做 HTML 转义
+  // HTML：模板占位符替换，除 {{cls}} 外所有值都做 HTML 转义
   const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
-    escapeHtml(String(merged[key] ?? '')),
+    escapeHtml(key === 'cls' ? className : String(merged[key] ?? '')),
   );
 
   // 整页预览文档

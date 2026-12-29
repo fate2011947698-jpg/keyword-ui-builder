@@ -1,6 +1,7 @@
 import { components, getComponent } from '../shared/components.ts';
 import { generateCode } from '../shared/generator.ts';
-import type { CodeResult, ParamDef, ParamValues } from '../shared/types.ts';
+import { formatComponent, formatPage, generatePage, type FormattedOutput } from '../shared/formats.ts';
+import type { OutputFormat, ParamDef, ParamValues } from '../shared/types.ts';
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -9,10 +10,19 @@ interface VsCodeApi {
 }
 declare function acquireVsCodeApi(): VsCodeApi;
 
+interface PageEntry {
+  componentId: string;
+  values: ParamValues;
+}
+
 interface PanelState {
+  tab: 'component' | 'page';
   selectedId: string;
+  format: OutputFormat;
   /** 每个组件各自记住参数 */
   values: Record<string, ParamValues>;
+  /** 页面清单：定格的组件 + 参数快照 */
+  page: PageEntry[];
 }
 
 const vscode = acquireVsCodeApi();
@@ -34,7 +44,22 @@ function loadState(): PanelState {
   }
   let selectedId = components[0].id;
   if (saved?.selectedId && getComponent(saved.selectedId)) selectedId = saved.selectedId;
-  return { selectedId, values };
+
+  const format: OutputFormat =
+    saved?.format === 'tailwind' || saved?.format === 'vue' ? saved.format : 'html';
+
+  const page: PageEntry[] = [];
+  if (Array.isArray(saved?.page)) {
+    for (const raw of saved.page) {
+      const it = raw as PageEntry | null;
+      if (it && typeof it.componentId === 'string' && getComponent(it.componentId)) {
+        page.push({ componentId: it.componentId, values: { ...(it.values ?? {}) } });
+      }
+    }
+  }
+
+  const tab: 'component' | 'page' = saved?.tab === 'page' ? 'page' : 'component';
+  return { tab, selectedId, format, values, page };
 }
 
 const state = loadState();
@@ -47,32 +72,102 @@ function save(): void {
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
-  <section class="block">
-    <div class="block-title">选一个关键词</div>
-    <div class="palette" id="palette"></div>
+  <nav class="tabs">
+    <button class="tab" id="tab-component">组件</button>
+    <button class="tab" id="tab-page">页面清单 <span class="badge zero" id="page-count">0</span></button>
+  </nav>
+
+  <section id="pane-component">
+    <div class="block">
+      <div class="block-title">选一个关键词</div>
+      <div class="palette" id="palette"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">参数（CSS）</div>
+      <div class="form" id="form"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">实时预览</div>
+      <div class="preview" id="preview"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">生成的代码</div>
+      <div class="field-inline">
+        <label for="format-component">输出格式</label>
+        <select id="format-component">
+          <option value="html">原生 HTML+CSS</option>
+          <option value="tailwind">Tailwind CSS</option>
+          <option value="vue">Vue 组件</option>
+        </select>
+      </div>
+      <pre class="code" id="code"></pre>
+      <div class="actions">
+        <button class="btn btn-primary" id="insert">插入到编辑器</button>
+        <button class="btn" id="copy">复制代码</button>
+      </div>
+      <div class="actions">
+        <button class="btn btn-add" id="add-page">＋ 加入页面清单</button>
+      </div>
+    </div>
   </section>
-  <section class="block">
-    <div class="block-title">参数（CSS）</div>
-    <div class="form" id="form"></div>
-  </section>
-  <section class="block">
-    <div class="block-title">实时预览</div>
-    <div class="preview" id="preview"></div>
-  </section>
-  <section class="block">
-    <div class="block-title">生成的代码</div>
-    <pre class="code" id="code"></pre>
-    <div class="actions">
-      <button class="btn btn-primary" id="insert">插入到编辑器</button>
-      <button class="btn" id="copy">复制代码</button>
+
+  <section id="pane-page" hidden>
+    <div class="block">
+      <div class="block-title">页面清单 <span class="hint">按顺序从上到下</span></div>
+      <div id="page-list"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">整页预览</div>
+      <div class="preview" id="page-preview"></div>
+    </div>
+    <div class="block">
+      <div class="block-title">整页代码</div>
+      <div class="field-inline">
+        <label for="format-page">输出格式</label>
+        <select id="format-page">
+          <option value="html">原生 HTML+CSS</option>
+          <option value="tailwind">Tailwind CSS</option>
+          <option value="vue">Vue 组件</option>
+        </select>
+      </div>
+      <pre class="code" id="page-code"></pre>
+      <div class="actions">
+        <button class="btn btn-primary" id="page-insert">插入整页到编辑器</button>
+        <button class="btn" id="page-copy">复制整页</button>
+      </div>
+      <div class="actions">
+        <button class="btn" id="page-clear">清空清单</button>
+      </div>
     </div>
   </section>
 `;
 
-const paletteEl = document.getElementById('palette')!;
-const formEl = document.getElementById('form')!;
-const previewEl = document.getElementById('preview')!;
-const codeEl = document.getElementById('code')!;
+function $<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+const tabComponentBtn = $<HTMLButtonElement>('tab-component');
+const tabPageBtn = $<HTMLButtonElement>('tab-page');
+const pageCountEl = $<HTMLSpanElement>('page-count');
+const paneComponent = $<HTMLElement>('pane-component');
+const panePage = $<HTMLElement>('pane-page');
+
+const paletteEl = $('palette');
+const formEl = $('form');
+const previewEl = $('preview');
+const codeEl = $('code');
+const insertBtn = $<HTMLButtonElement>('insert');
+const copyBtn = $<HTMLButtonElement>('copy');
+const addPageBtn = $<HTMLButtonElement>('add-page');
+const formatComponentSelect = $<HTMLSelectElement>('format-component');
+
+const pageListEl = $('page-list');
+const pagePreviewEl = $('page-preview');
+const pageCodeEl = $('page-code');
+const pageInsertBtn = $<HTMLButtonElement>('page-insert');
+const pageCopyBtn = $<HTMLButtonElement>('page-copy');
+const pageClearBtn = $<HTMLButtonElement>('page-clear');
+const formatPageSelect = $<HTMLSelectElement>('format-page');
 
 // ---------- 关键词网格 ----------
 
@@ -89,7 +184,7 @@ function renderPalette(): void {
       save();
       renderPalette();
       renderForm();
-      refresh();
+      refreshComponent();
     });
     paletteEl.appendChild(chip);
   }
@@ -220,38 +315,29 @@ function buildField(p: ParamDef, values: ParamValues): HTMLElement {
   return row;
 }
 
-// ---------- 预览 + 代码输出 ----------
+// ---------- 预览（Shadow DOM 隔离样式） ----------
 
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-
-function scheduleRefresh(): void {
-  if (refreshTimer !== undefined) clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => {
-    refreshTimer = undefined;
-    refresh();
-  }, 60);
-}
-
-function refresh(): void {
-  const comp = getComponent(state.selectedId)!;
-  const result = generateCode(comp.id, state.values[comp.id]);
-  renderPreview(result);
-  codeEl.textContent = `${result.css}\n\n${result.html}`;
-}
-
-function renderPreview(result: CodeResult): void {
-  const root = previewEl.shadowRoot ?? previewEl.attachShadow({ mode: 'open' });
+function renderStage(host: HTMLElement, css: string, html: string, page: boolean): void {
+  const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   root.innerHTML = '';
 
   const style = document.createElement('style');
-  style.textContent = `
-    :host { display: block; }
-    .stage {
-      display: flex;
+  const layout = page
+    ? `display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 24px 12px;
+      min-height: 200px;`
+    : `display: flex;
       align-items: center;
       justify-content: center;
       min-height: 150px;
-      padding: 16px;
+      padding: 16px;`;
+  style.textContent = `
+    :host { display: block; }
+    .stage {
+      ${layout}
       background: #f5f6f8;
       border-radius: 6px;
       font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -259,32 +345,230 @@ function renderPreview(result: CodeResult): void {
       overflow: auto;
     }
     .stage * { box-sizing: border-box; }
-    ${result.css}
+    .empty { padding: 24px 8px; text-align: center; font-size: 12px; color: #8a8f99; }
+    ${css}
   `;
 
   const stage = document.createElement('div');
   stage.className = 'stage';
-  stage.innerHTML = result.html;
-
+  if (html === '') {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = '还没有内容';
+    stage.appendChild(empty);
+  } else {
+    stage.innerHTML = html;
+  }
   root.append(style, stage);
 }
 
+// ---------- 代码输出 ----------
+
+function setCodeOutput(pre: HTMLElement, out: FormattedOutput, buttons: HTMLButtonElement[]): void {
+  if (out.error) {
+    pre.textContent = `⚠ ${out.error}`;
+    pre.classList.add('error');
+  } else {
+    pre.textContent = out.code;
+    pre.classList.remove('error');
+  }
+  for (const b of buttons) b.disabled = Boolean(out.error);
+}
+
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleRefresh(): void {
+  if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined;
+    refreshComponent();
+  }, 60);
+}
+
+function refreshComponent(): void {
+  const comp = getComponent(state.selectedId)!;
+  const result = generateCode(comp.id, state.values[comp.id]);
+  renderStage(previewEl, result.css, result.html, false);
+  const out = formatComponent(comp.id, state.values[comp.id], state.format);
+  setCodeOutput(codeEl, out, [insertBtn, copyBtn]);
+}
+
+// ---------- 页面清单 ----------
+
+function updatePageBadge(): void {
+  pageCountEl.textContent = String(state.page.length);
+  pageCountEl.classList.toggle('zero', state.page.length === 0);
+}
+
+function renderPageList(): void {
+  pageListEl.innerHTML = '';
+  if (state.page.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-hint';
+    hint.textContent = '清单为空。在「组件」页调好参数后点「＋ 加入页面清单」。';
+    pageListEl.appendChild(hint);
+    return;
+  }
+  state.page.forEach((entry, i) => {
+    const def = getComponent(entry.componentId);
+    const row = document.createElement('div');
+    row.className = 'page-row';
+
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = `${i + 1}. ${def?.name ?? entry.componentId}`;
+    row.appendChild(name);
+
+    const iconBtn = (text: string, title: string, disabled: boolean, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.className = 'icon-btn';
+      b.textContent = text;
+      b.title = title;
+      b.disabled = disabled;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    row.appendChild(iconBtn('↑', '上移', i === 0, () => moveItem(i, -1)));
+    row.appendChild(iconBtn('↓', '下移', i === state.page.length - 1, () => moveItem(i, 1)));
+    row.appendChild(iconBtn('✕', '移除', false, () => removeItem(i)));
+
+    pageListEl.appendChild(row);
+  });
+}
+
+function moveItem(i: number, delta: number): void {
+  const j = i + delta;
+  if (j < 0 || j >= state.page.length) return;
+  const tmp = state.page[i];
+  state.page[i] = state.page[j];
+  state.page[j] = tmp;
+  save();
+  renderPage();
+}
+
+function removeItem(i: number): void {
+  state.page.splice(i, 1);
+  save();
+  updatePageBadge();
+  renderPage();
+}
+
+function renderPage(): void {
+  renderPageList();
+  updatePageBadge();
+
+  if (state.page.length === 0) {
+    renderStage(pagePreviewEl, '', '', true);
+    setCodeOutput(
+      pageCodeEl,
+      { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' },
+      [pageInsertBtn, pageCopyBtn],
+    );
+    pageClearBtn.disabled = true;
+    return;
+  }
+
+  const page = generatePage(state.page);
+  renderStage(pagePreviewEl, page.css, page.bodyHtml, true);
+  setCodeOutput(pageCodeEl, formatPage(state.page, state.format), [pageInsertBtn, pageCopyBtn]);
+  pageClearBtn.disabled = false;
+}
+
+// ---------- 标签页 / 输出格式 ----------
+
+function switchTab(tab: 'component' | 'page'): void {
+  state.tab = tab;
+  save();
+  tabComponentBtn.classList.toggle('active', tab === 'component');
+  tabPageBtn.classList.toggle('active', tab === 'page');
+  paneComponent.hidden = tab !== 'component';
+  panePage.hidden = tab !== 'page';
+  if (tab === 'page') renderPage();
+  else refreshComponent();
+}
+
+function onFormatChange(value: string): void {
+  state.format = value === 'tailwind' || value === 'vue' ? value : 'html';
+  save();
+  formatComponentSelect.value = state.format;
+  formatPageSelect.value = state.format;
+  if (state.tab === 'component') refreshComponent();
+  else renderPage();
+}
+
+tabComponentBtn.addEventListener('click', () => switchTab('component'));
+tabPageBtn.addEventListener('click', () => switchTab('page'));
+formatComponentSelect.addEventListener('change', () => onFormatChange(formatComponentSelect.value));
+formatPageSelect.addEventListener('change', () => onFormatChange(formatPageSelect.value));
+
 // ---------- 按钮 ----------
 
-document.getElementById('insert')!.addEventListener('click', () => {
+insertBtn.addEventListener('click', () => {
   vscode.postMessage({
     type: 'insertCode',
     componentId: state.selectedId,
     values: state.values[state.selectedId],
+    format: state.format,
   });
 });
 
-document.getElementById('copy')!.addEventListener('click', () => {
+copyBtn.addEventListener('click', () => {
   vscode.postMessage({ type: 'copyCode', text: codeEl.textContent ?? '' });
+});
+
+addPageBtn.addEventListener('click', () => {
+  state.page.push({
+    componentId: state.selectedId,
+    values: { ...state.values[state.selectedId] },
+  });
+  save();
+  updatePageBadge();
+  addPageBtn.textContent = '已加入 ✓';
+  addPageBtn.disabled = true;
+  setTimeout(() => {
+    addPageBtn.textContent = '＋ 加入页面清单';
+    addPageBtn.disabled = false;
+  }, 900);
+});
+
+pageInsertBtn.addEventListener('click', () => {
+  vscode.postMessage({
+    type: 'insertPage',
+    items: state.page,
+    format: state.format,
+  });
+});
+
+pageCopyBtn.addEventListener('click', () => {
+  vscode.postMessage({ type: 'copyCode', text: pageCodeEl.textContent ?? '' });
+});
+
+let clearArmed = false;
+let clearTimer: ReturnType<typeof setTimeout> | undefined;
+pageClearBtn.addEventListener('click', () => {
+  if (state.page.length === 0) return;
+  if (!clearArmed) {
+    clearArmed = true;
+    pageClearBtn.textContent = '再点一次确认清空';
+    clearTimer = setTimeout(() => {
+      clearArmed = false;
+      pageClearBtn.textContent = '清空清单';
+    }, 2500);
+    return;
+  }
+  if (clearTimer !== undefined) clearTimeout(clearTimer);
+  clearArmed = false;
+  pageClearBtn.textContent = '清空清单';
+  state.page = [];
+  save();
+  renderPage();
 });
 
 // ---------- 启动 ----------
 
+formatComponentSelect.value = state.format;
+formatPageSelect.value = state.format;
 renderPalette();
 renderForm();
-refresh();
+updatePageBadge();
+switchTab(state.tab);

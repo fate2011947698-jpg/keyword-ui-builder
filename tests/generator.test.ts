@@ -71,3 +71,44 @@ test('extraCss 会拼在主规则后面（卡片）', () => {
   const extraIndex = r.css.indexOf('.kw-card h3 {');
   assert.ok(mainIndex >= 0 && extraIndex > mainIndex);
 });
+
+test('className 覆盖会让主规则、附加规则和 HTML 类名都跟着变', () => {
+  const r = generateCode('card', undefined, { className: 'kw-card-1' });
+  assert.match(r.css, /\.kw-card-1 \{/);
+  assert.ok(!/\.kw-card \{/.test(r.css));
+  assert.match(r.css, /\.kw-card-1 h3 \{/);
+  assert.match(r.html, /class="kw-card-1"/);
+});
+
+test('开关组件用自定义属性注入颜色，伪元素样式在 extraCss 里', () => {
+  const r = generateCode('switch', { onColor: '#ff0000', offColor: '#333333' });
+  assert.match(r.css, /--kw-on: #ff0000;/);
+  assert.match(r.css, /--kw-off: #333333;/);
+  assert.match(r.css, /:checked/);
+  assert.match(r.css, /::before/);
+});
+
+test('悬停/渐变参数用自定义属性 + var() 实现', () => {
+  const r = generateCode('button', { gradType: 'linear-gradient(135deg, var(--kw-grad-from), var(--kw-grad-to))' });
+  assert.match(r.css, /background-image: linear-gradient\(135deg, var\(--kw-grad-from\), var\(--kw-grad-to\)\);/);
+  assert.match(r.css, /:hover/);
+  assert.match(r.css, /--kw-hover-b: 1\.12;/);
+  // 关闭悬停上浮后：自定义属性声明消失（extraCss 里的 var() 引用还在，未定义时浏览器按初始值 none 处理）
+  const off = generateCode('button', { hoverLift: false });
+  assert.ok(!off.css.includes('--kw-hover-y:'));
+  assert.ok(off.css.includes('var(--kw-hover-y)'));
+});
+
+test('progress 的进度用 % 单位注入自定义属性', () => {
+  const r = generateCode('progress', { percent: 75 });
+  assert.match(r.css, /--kw-fill: 75%;/);
+});
+
+test('所有模板都使用 {{cls}} 占位符，不再硬编码类名', () => {
+  for (const c of components) {
+    assert.ok(c.html.includes('{{cls}}'), `${c.id} 的 html 模板缺少 {{cls}}`);
+    if (c.extraCss) {
+      assert.ok(!/\.kw-[a-z]+/.test(c.extraCss), `${c.id} 的 extraCss 里还硬编码了 .kw- 类名`);
+    }
+  }
+});

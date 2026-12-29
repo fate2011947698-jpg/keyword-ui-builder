@@ -2,7 +2,7 @@
   "name": "keyword-ui-builder",
   "displayName": "关键词 UI 搭建器",
   "description": "用前端关键词代替手写代码：选组件、调 CSS 参数、实时预览，一键生成原生 HTML+CSS",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "fate2011947698",
   "engines": {
     "vscode": "^1.122.0"
@@ -42,7 +42,7 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/generator.test.ts"
+    "test": "node --test tests/generator.test.ts tests/formats.test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -1,0 +1,53 @@
+{
+  "name": "keyword-ui-builder",
+  "displayName": "关键词 UI 搭建器",
+  "description": "用前端关键词代替手写代码：选组件、调 CSS 参数、实时预览，一键生成原生 HTML+CSS",
+  "version": "0.0.1",
+  "publisher": "fate2011947698",
+  "engines": {
+    "vscode": "^1.122.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "keywordUi",
+          "title": "关键词 UI",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "keywordUi": [
+        {
+          "type": "webview",
+          "id": "keywordUi.panel",
+          "name": "关键词面板"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "keywordUi.open",
+        "title": "关键词 UI: 打开面板"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/generator.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.122.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

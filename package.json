@@ -2,7 +2,7 @@
   "name": "keyword-ui-builder",
   "displayName": "关键词 UI 搭建器",
   "description": "用前端关键词代替手写代码：选组件、调 CSS 参数、实时预览，一键生成原生 HTML+CSS",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "fate2011947698",
   "license": "MIT",
   "repository": {
@@ -22,6 +22,11 @@
   "type": "module",
   "activationEvents": [],
   "main": "./dist/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [

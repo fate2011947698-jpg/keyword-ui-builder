@@ -71,20 +71,56 @@ function twUtility(prop: string, value: string): string | null {
     case 'border-radius':
       return TW_RADIUS[v] ?? `rounded-[${twValue(v)}]`;
     case 'width':
-      return `w-[${twValue(v)}]`;
+      return v === '100%' ? 'w-full' : `w-[${twValue(v)}]`;
     case 'height':
       return `h-[${twValue(v)}]`;
     case 'padding': {
-      // "A B"（上下 左右）拆成 py / px 两个方向工具类
-      if (parts.length === 2) return `px-[${twValue(parts[1])}] py-[${twValue(parts[0])}]`;
-      return `p-[${twValue(v)}]`;
+      // "A B"（上下 左右）拆成 py / px 两个方向工具类；0 用内置的 px-0 / py-0
+      if (parts.length === 2) {
+        const py = parts[0] === '0' ? 'py-0' : `py-[${twValue(parts[0])}]`;
+        const px = parts[1] === '0' ? 'px-0' : `px-[${twValue(parts[1])}]`;
+        return `${px} ${py}`;
+      }
+      return parts[0] === '0' ? 'p-0' : `p-[${twValue(v)}]`;
     }
     case 'margin': {
       if (parts.length === 1) return parts[0] === '0' ? 'm-0' : `m-[${twValue(v)}]`;
-      if (parts.length === 2) return `mx-[${twValue(parts[1])}] my-[${twValue(parts[0])}]`;
+      if (parts.length === 2) {
+        const mx = parts[1] === 'auto' ? 'mx-auto' : `mx-[${twValue(parts[1])}]`;
+        return `${mx} my-[${twValue(parts[0])}]`;
+      }
       if (parts.length === 3 && parts[0] === '0' && parts[1] === '0') return `mb-[${twValue(parts[2])}]`;
       return `[margin:${twValue(v)}]`;
     }
+    case 'align-items':
+      return ['center', 'flex-start', 'flex-end', 'stretch', 'baseline'].includes(v)
+        ? `items-${v.replace('flex-', '')}`
+        : `[align-items:${twValue(v)}]`;
+    case 'justify-content': {
+      // space-between → justify-between（不是 justify-space-between）
+      const map: Record<string, string> = {
+        center: 'justify-center',
+        'space-between': 'justify-between',
+        'space-around': 'justify-around',
+        'space-evenly': 'justify-evenly',
+        'flex-start': 'justify-start',
+        'flex-end': 'justify-end',
+      };
+      return map[v] ?? `[justify-content:${twValue(v)}]`;
+    }
+    case 'user-select':
+      return v === 'none' ? 'select-none' : `[user-select:${twValue(v)}]`;
+    case 'position':
+      return ['relative', 'absolute', 'fixed', 'sticky', 'static'].includes(v) ? v : `[position:${twValue(v)}]`;
+    case 'appearance':
+      return v === 'none' ? 'appearance-none' : `[appearance:${twValue(v)}]`;
+    case 'overflow':
+      return ['hidden', 'auto', 'scroll', 'visible'].includes(v) ? `overflow-${v}` : `[overflow:${twValue(v)}]`;
+    case 'border-top-width':
+      return `border-t-[${twValue(v)}]`;
+    case 'border-top-style':
+      // Tailwind Preflight 已把全局 border-style 设为 solid，不用输出
+      return v === 'solid' ? null : `[border-top-style:${twValue(v)}]`;
     case 'text-align':
       if (v === 'left' || v === 'center' || v === 'right') return `text-${v}`;
       return `[text-align:${twValue(v)}]`;
@@ -106,7 +142,8 @@ function twUtility(prop: string, value: string): string | null {
       // 渐变在 toTailwindHtml 里单独处理；走到这里说明不认识，跳过
       return null;
     case 'border': {
-      if (v === 'none') return 'border-0';
+      // Tailwind Preflight 把全局 border-width 重置为 0，border: none 不用再输出
+      if (v === 'none') return null;
       if (v === '1px solid') return 'border border-solid';
       const m = /^(\d+)px solid$/.exec(v);
       if (m) return `border-[${m[1]}px] border-solid`;
@@ -166,6 +203,8 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
 
   const utilities: string[] = [];
   for (const { prop, value } of parseBaseDecls(def)) {
+    // 引用自定义属性（var(--kw-*)）的声明由参数级 tw 回调接管；带前缀的私有属性跳过
+    if (value.includes('var(') || prop.startsWith('-webkit-') || prop.startsWith('-moz-')) continue;
     const u = twUtility(prop, value);
     if (u) utilities.push(u);
   }
@@ -211,7 +250,7 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
   const cls = [...new Set(utilities)].join(' ');
   // 注意：cls 不能走 escapeHtml——Tailwind 任意变体需要字面量 & 与 >（如 [&>h3]:text-base），
   // Tailwind 是扫源码文本找候选类的，转成 &amp; 就认不出来了；只转义能破坏属性边界的双引号
-  const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
+  const html = (def.twHtml ?? def.html).replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
     key === 'cls' ? cls.replace(/"/g, '&quot;') : escapeHtml(String(merged[key] ?? '')),
   );
   const simplified = skipped || (Boolean(def.extraCss) && !def.tailwindComplete);
@@ -480,12 +519,17 @@ export function formatPage(
   if (items.length === 0) return { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' };
 
   if (format === 'tailwind') {
-    const bad = items.find((it) => getComponent(it.componentId)?.tailwindable === false);
+    const bad = items.find((it) => {
+      const d = getComponent(it.componentId);
+      return !d || d.tailwindable === false;
+    });
     if (bad) {
       const def = getComponent(bad.componentId);
       return {
         code: '',
-        error: `页面里的「${def?.name ?? bad.componentId}」依赖伪元素或子元素样式，不支持 Tailwind 输出，请移除它或改用原生格式`,
+        error: def
+          ? `页面里的「${def.name}」依赖伪元素或子元素样式，不支持 Tailwind 输出，请移除它或改用原生格式`
+          : `未知关键词组件: ${bad.componentId}`,
       };
     }
     const bodies = items

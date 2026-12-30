@@ -38,6 +38,8 @@ export interface ComponentDef {
   defaults: Record<string, string | number | boolean>;
   /** HTML 模板：{{cls}} 占位符替换为最终类名，{{key}} 占位符替换为参数值（文本会做 HTML 转义） */
   html: string;
+  /** Tailwind 模式专用的 HTML 模板（默认同 html）；用于子元素结构需要简化、不能带 {{cls}}-xxx 类名的组件 */
+  twHtml?: string;
   /** 固定不变的 CSS 声明，始终输出（主规则体内） */
   baseCss?: string[];
   /** 附加的固定 CSS 规则块（如 .{{cls}} h3 { ... }），拼在主规则后面；不要重复定义主选择器本身，主选择器的声明请放 baseCss */

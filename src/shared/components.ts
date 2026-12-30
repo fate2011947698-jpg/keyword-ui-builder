@@ -381,7 +381,16 @@ export const components: ComponentDef[] = [
     id: 'navbar',
     name: '导航栏',
     className: 'kw-navbar',
-    tailwindable: false,
+    tailwindComplete: true,
+    twExtra: [
+      '[&>span:first-child]:text-[17px]',
+      '[&>span:first-child]:font-bold',
+      '[&_a]:ml-[18px]',
+      '[&_a]:text-inherit',
+      '[&_a]:no-underline',
+      '[&_a]:opacity-[0.85]',
+      '[&_a:hover]:opacity-100',
+    ],
     params: [
       { key: 'brand', label: '品牌名', type: 'text' },
       { key: 'link1', label: '链接一', type: 'text' },
@@ -407,6 +416,14 @@ export const components: ComponentDef[] = [
     html: `<nav class="{{cls}}">
   <span class="{{cls}}-brand">{{brand}}</span>
   <span class="{{cls}}-links">
+    <a href="#">{{link1}}</a>
+    <a href="#">{{link2}}</a>
+    <a href="#">{{link3}}</a>
+  </span>
+</nav>`,
+    twHtml: `<nav class="{{cls}}">
+  <span>{{brand}}</span>
+  <span>
     <a href="#">{{link1}}</a>
     <a href="#">{{link2}}</a>
     <a href="#">{{link3}}</a>
@@ -441,11 +458,11 @@ export const components: ComponentDef[] = [
     id: 'switch',
     name: '开关',
     className: 'kw-switch',
-    tailwindable: false,
+    tailwindComplete: true,
     params: [
-      { key: 'onColor', label: '开启颜色', type: 'color', cssProp: '--kw-on' },
-      { key: 'offColor', label: '关闭颜色', type: 'color', cssProp: '--kw-off' },
-      { key: 'knobColor', label: '滑块颜色', type: 'color', cssProp: '--kw-knob' },
+      { key: 'onColor', label: '开启颜色', type: 'color', cssProp: '--kw-on', tw: (v) => `checked:bg-[${v}]` },
+      { key: 'offColor', label: '关闭颜色', type: 'color', cssProp: '--kw-off', tw: (v) => `bg-[${v}]` },
+      { key: 'knobColor', label: '滑块颜色', type: 'color', cssProp: '--kw-knob', tw: (v) => `before:bg-[${v}]` },
     ],
     defaults: {
       onColor: '#4f8cff',
@@ -453,6 +470,18 @@ export const components: ComponentDef[] = [
       knobColor: '#ffffff',
     },
     html: '<input class="{{cls}}" type="checkbox" />',
+    twExtra: [
+      "before:content-['']",
+      'before:absolute',
+      'before:top-[3px]',
+      'before:left-[3px]',
+      'before:w-[18px]',
+      'before:h-[18px]',
+      'before:rounded-full',
+      'before:shadow-[0_1px_3px_rgba(0,0,0,0.3)]',
+      'before:transition-transform',
+      'checked:before:translate-x-[20px]',
+    ],
     baseCss: [
       'appearance: none;',
       '-webkit-appearance: none;',
@@ -505,13 +534,16 @@ export const components: ComponentDef[] = [
     id: 'progress',
     name: '进度条',
     className: 'kw-progress',
-    tailwindable: false,
+    tailwindComplete: true,
     params: [
-      { key: 'percent', label: '进度', type: 'number', cssProp: '--kw-fill', unit: '%', min: 0, max: 100, step: 5 },
+      {
+        key: 'percent', label: '进度', type: 'number', cssProp: '--kw-fill', unit: '%', min: 0, max: 100, step: 5,
+        tw: (v) => `[&>div]:w-[${v}%]`,
+      },
       { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 140, max: 400, step: 10 },
       { key: 'thickness', label: '粗细', type: 'number', cssProp: 'height', unit: 'px', min: 4, max: 24, step: 1 },
-      { key: 'track', label: '轨道色', type: 'color', cssProp: '--kw-track' },
-      { key: 'fillColor', label: '进度色', type: 'color', cssProp: '--kw-color' },
+      { key: 'track', label: '轨道色', type: 'color', cssProp: '--kw-track', tw: (v) => `bg-[${v}]` },
+      { key: 'fillColor', label: '进度色', type: 'color', cssProp: '--kw-color', tw: (v) => `[&>div]:bg-[${v}]` },
     ],
     defaults: {
       percent: 60,
@@ -523,6 +555,10 @@ export const components: ComponentDef[] = [
     html: `<div class="{{cls}}">
   <div class="{{cls}}-bar"></div>
 </div>`,
+    twHtml: `<div class="{{cls}}">
+  <div></div>
+</div>`,
+    twExtra: ['[&>div]:h-full', '[&>div]:rounded-full', '[&>div]:transition-[width]'],
     baseCss: [
       'overflow: hidden;',
       'border-radius: 999px;',
@@ -541,7 +577,7 @@ export const components: ComponentDef[] = [
     id: 'divider',
     name: '分割线',
     className: 'kw-divider',
-    tailwindable: false,
+    tailwindComplete: true,
     params: [
       { key: 'color', label: '颜色', type: 'color', cssProp: 'border-top-color' },
       { key: 'thickness', label: '粗细', type: 'number', cssProp: 'border-top-width', unit: 'px', min: 1, max: 6, step: 1 },
@@ -575,10 +611,13 @@ export const components: ComponentDef[] = [
     id: 'avatar',
     name: '头像',
     className: 'kw-avatar',
-    tailwindable: false,
+    tailwindComplete: true,
     params: [
       { key: 'text', label: '文字（1~2 字）', type: 'text' },
-      { key: 'size', label: '尺寸', type: 'number', cssProp: '--kw-size', unit: 'px', min: 24, max: 96, step: 4 },
+      {
+        key: 'size', label: '尺寸', type: 'number', cssProp: '--kw-size', unit: 'px', min: 24, max: 96, step: 4,
+        tw: (v) => [`w-[${v}px]`, `h-[${v}px]`],
+      },
       { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
       { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
       {
@@ -588,6 +627,11 @@ export const components: ComponentDef[] = [
           { label: '圆角', value: '12px' },
           { label: '方形', value: '4px' },
         ],
+        tw: (v) => {
+          const map: Record<string, string> = { '50%': 'rounded-full', '12px': 'rounded-xl', '4px': 'rounded' };
+          const key = String(v);
+          return map[key] ?? `rounded-[${key}]`;
+        },
       },
       { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 10, max: 40, step: 1 },
     ],

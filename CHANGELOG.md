@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.3.0 — 2026-12-30
+
+- 补全全部组件的 Tailwind 支持（14/14）：
+  - 开关：`before:` 伪元素 + `checked:` / `checked:before:` 状态变体
+  - 进度条：外层任意变体 `[&>div]:w-[60%]` 控制内层进度条
+  - 分割线：`border-t-[Npx]` / `w-full` / `mx-auto my-[16px]`（依赖 Preflight 的 border 重置）
+  - 头像：`w-[48px] h-[48px]`、`rounded-full`、`inline-flex items-center justify-center`
+  - 导航栏：`[&>span:first-child]:…` / `[&_a]:…` 子元素变体
+- 新增 `ComponentDef.twHtml`（Tailwind 专用 HTML 模板）；`twUtility` 补 items-*/justify-*/select-none/position/overflow/appearance/border-t-width/w-full/mx-auto 等映射；Tailwind 模式跳过含 var() 的 base 声明
+- 修复 justify-content: space-between 映射成 `justify-between`
+- 单测 47 → 53
+
 ## 0.2.4 — 2026-12-29
 
 - 补齐 Marketplace 元信息：128×128 图标（`media/icon.png`）、`keywords`、分类改为 Snippets / Education / Other、`galleryBanner`、更完整的 `description`

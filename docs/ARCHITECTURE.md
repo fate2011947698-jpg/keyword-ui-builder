@@ -66,6 +66,7 @@
 | `id` / `name` / `className` | 组件 id、中文名、默认类名（如 `kw-btn`） |
 | `params` / `defaults` | 参数定义与默认值 |
 | `html` | HTML 模板：`{{cls}}` = 最终类名，`{{key}}` = 参数值（自动 HTML 转义） |
+| `twHtml` | Tailwind 模式专用 HTML 模板（默认同 `html`）：去掉 `{{cls}}-xxx` 子类名，交给任意变体表达 |
 | `baseCss` | 主规则体内固定不变的声明 |
 | `extraCss` | 主选择器**以外**的规则块（`:hover`、`::before`、子元素），`{{cls}}` 会被替换 |
 | `tailwindable` | `false` 表示 Tailwind 模式不支持（会给出明确报错） |
@@ -104,11 +105,11 @@
    - `--kw-*` 自定义属性在 Tailwind 模式跳过（它们的值是给 `extraCss` 用的）
 2. **渐变参数**特殊处理：`background-image` + `gradType` → `bg-linear-to-br from-[起色] to-[终色]`
 3. **`p.tw` 回调**接管单个参数：`hoverBright` → `hover:brightness-[1.12]`，`focusColor` → `focus:outline-none focus:border-[#4f8cff]`，`transition` → `transition`
-4. **`twExtra`** 追加静态工具类：卡片的子元素样式用任意变体表达（`[&>h3]:text-base`、`[&>p]:leading-[1.6]` 等）
+4. **`twExtra`** 追加静态工具类：卡片的子元素样式用任意变体表达（`[&>h3]:text-base`、`[&>p]:leading-[1.6]` 等）；开关用 `before:` / `checked:` 变体；进度条/导航栏的子元素变体配合 `twHtml` 去掉 `<div class="kw-progress-bar">` 这类子类名
 
 > 注意：类名串**不能**走 `escapeHtml`——Tailwind 是扫源码文本找候选类的，`[&>h3]` 被转义成 `[&amp;&gt;h3]` 就认不出来了。只转义双引号防止属性逃逸。
 
-`tailwindable: false` 的组件（开关 / 进度条 / 分割线 / 头像 / 导航栏）在 Tailwind 模式下直接报错并说明原因，不会静默产出坏代码。
+现在 14 个组件全部支持 Tailwind 输出（开关：`before:`/`checked:` 变体；进度条：`[&>div]:w-[60%]`；导航栏：`[&_a]:ml-[18px]`；分割线：`border-t-[Npx]`，依赖 Tailwind Preflight 的 border 重置）。`tailwindable: false` 标记保留：未来遇到确实表达不了的组件时会直接报错说明原因，不会静默产出坏代码。
 
 ## 整页组装与类名避让
 
@@ -138,6 +139,5 @@ CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `typecheck` 
 
 - 插入的代码是一次性快照（无双向绑定）——需要 source map / AST 级方案
 - 整页是平铺清单，不支持嵌套布局——需要树形模型 + 拖拽
-- 开关 / 进度条 / 分割线 / 头像 / 导航栏 尚未补 Tailwind 映射（机制已就绪，用 `tw` / `twExtra` 即可）
 - Vue 输出是静态 SFC，无 props / 响应式
 - webview 端暂无自动化测试（需要把 `main.ts` 顶层 DOM 操作拆成 `init()`）

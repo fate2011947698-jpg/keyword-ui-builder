@@ -111,13 +111,95 @@ test('Tailwind：新排版组件也能输出', () => {
   assert.match(spacer.code, /h-\[24px\]/);
 });
 
-test('Tailwind：不支持额外样式的组件报错而不是静默出错', () => {
-  for (const id of ['switch', 'progress', 'divider', 'avatar', 'navbar']) {
-    const out = formatComponent(id, undefined, 'tailwind');
-    assert.ok(out.error, `${id} 应当报错`);
-    assert.equal(out.code, '');
-  }
-  assert.equal(components.find((c) => c.id === 'switch')?.tailwindable, false);
+test('Tailwind：开关用 before / checked 变体表达伪元素', () => {
+  const out = formatComponent('switch', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /bg-\[#c9ced6\]/);
+  assert.match(out.code, /checked:bg-\[#4f8cff\]/);
+  assert.match(out.code, /before:bg-\[#ffffff\]/);
+  assert.match(out.code, /before:content-\[''\]/);
+  assert.match(out.code, /before:rounded-full/);
+  assert.match(out.code, /before:shadow-\[0_1px_3px_rgba\(0,0,0,0\.3\)\]/);
+  assert.match(out.code, /checked:before:translate-x-\[20px\]/);
+  assert.match(out.code, /appearance-none/);
+  assert.match(out.code, /w-\[44px\] h-\[24px\]/);
+  assert.match(out.code, /rounded-full/);
+  assert.ok(!out.code.includes('精简'));
+  const custom = formatComponent('switch', { onColor: '#ff0000', knobColor: '#112233' }, 'tailwind');
+  assert.match(custom.code, /checked:bg-\[#ff0000\]/);
+  assert.match(custom.code, /before:bg-\[#112233\]/);
+});
+
+test('Tailwind：进度条用子元素任意变体', () => {
+  const out = formatComponent('progress', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /overflow-hidden/);
+  assert.match(out.code, /w-\[240px\] h-\[10px\]/);
+  assert.match(out.code, /rounded-full/);
+  assert.match(out.code, /bg-\[#e3e6eb\]/);
+  assert.match(out.code, /\[&>div\]:w-\[60%\]/);
+  assert.match(out.code, /\[&>div\]:bg-\[#4f8cff\]/);
+  assert.match(out.code, /\[&>div\]:h-full/);
+  assert.match(out.code, /\[&>div\]:rounded-full/);
+  assert.ok(!out.code.includes('-bar'), '内层元素不应带 {{cls}}-bar 类名');
+  assert.ok(!out.code.includes('精简'));
+  const custom = formatComponent('progress', { percent: 75, fillColor: '#00aa55' }, 'tailwind');
+  assert.match(custom.code, /\[&>div\]:w-\[75%\]/);
+  assert.match(custom.code, /\[&>div\]:bg-\[#00aa55\]/);
+});
+
+test('Tailwind：分割线（依赖 Preflight 的 border 重置）', () => {
+  const out = formatComponent('divider', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /w-full/);
+  assert.match(out.code, /border-t-\[1px\]/);
+  assert.match(out.code, /border-t-\[#d5d9e0\]/);
+  assert.match(out.code, /mx-auto my-\[16px\]/);
+  assert.ok(!out.code.includes('border-0'), '应依赖 Preflight 的 border 重置，不输出 border-0');
+  assert.ok(!out.code.includes('border-top-style'));
+  const custom = formatComponent('divider', { thickness: 3, length: '50%', spacing: '8px auto' }, 'tailwind');
+  assert.match(custom.code, /border-t-\[3px\]/);
+  assert.match(custom.code, /w-\[50%\]/);
+  assert.match(custom.code, /mx-auto my-\[8px\]/);
+});
+
+test('Tailwind：头像', () => {
+  const out = formatComponent('avatar', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /inline-flex items-center justify-center font-semibold select-none/);
+  assert.match(out.code, /w-\[48px\] h-\[48px\]/);
+  assert.match(out.code, /rounded-full/);
+  assert.match(out.code, /bg-\[#4f8cff\]/);
+  assert.match(out.code, /text-\[#ffffff\]/);
+  assert.match(out.code, /text-lg/);
+  assert.ok(!out.code.includes('var('), '不能输出引用未定义变量的类');
+  const custom = formatComponent('avatar', { size: 64, shape: '12px', fontSize: 24 }, 'tailwind');
+  assert.match(custom.code, /w-\[64px\] h-\[64px\]/);
+  assert.match(custom.code, /rounded-xl/);
+  assert.match(custom.code, /text-2xl/);
+});
+
+test('Tailwind：导航栏用子元素任意变体', () => {
+  const out = formatComponent('navbar', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /flex items-center justify-between/);
+  assert.match(out.code, /w-full/);
+  assert.match(out.code, /px-\[20px\] py-0/);
+  assert.match(out.code, /text-sm/);
+  assert.match(out.code, /h-\[56px\]/);
+  assert.match(out.code, /rounded-xl/);
+  assert.match(out.code, /bg-\[#ffffff\]/);
+  assert.match(out.code, /shadow-\[0_2px_10px_rgba\(0,_0,_0,_0\.08\)\]/);
+  assert.match(out.code, /\[&>span:first-child\]:text-\[17px\]/);
+  assert.match(out.code, /\[&>span:first-child\]:font-bold/);
+  assert.match(out.code, /\[&_a\]:ml-\[18px\]/);
+  assert.match(out.code, /\[&_a\]:no-underline/);
+  assert.match(out.code, /\[&_a\]:opacity-\[0\.85\]/);
+  assert.match(out.code, /\[&_a:hover\]:opacity-100/);
+  assert.ok(!out.code.includes('-brand'), 'twHtml 不应残留 {{cls}}-brand 类名');
+  assert.ok(!out.code.includes('-links'));
+  assert.match(out.code, /<a href="#">首页<\/a>/);
+  assert.ok(!out.code.includes('精简'));
 });
 
 test('Vue：生成 SFC', () => {
@@ -224,10 +306,50 @@ test('整页 Tailwind：卡片可参与整页输出', () => {
   assert.ok(tw.code.includes('hover:brightness-[1.12]'));
 });
 
-test('整页 Tailwind：包含不支持的组件时报错并点名', () => {
-  const out = formatPage([{ componentId: 'switch', values: {} }], 'tailwind');
-  assert.ok(out.error?.includes('开关'));
+test('整页 Tailwind：未知组件报错并点名', () => {
+  const out = formatPage([{ componentId: 'ghost', values: {} }], 'tailwind');
+  assert.ok(out.error?.includes('ghost'));
   assert.equal(out.code, '');
+});
+
+test('整页 Tailwind：新支持的 5 个组件可参与输出', () => {
+  const tw = formatPage(
+    [
+      { componentId: 'navbar', values: {} },
+      { componentId: 'switch', values: {} },
+      { componentId: 'progress', values: {} },
+      { componentId: 'divider', values: {} },
+      { componentId: 'avatar', values: {} },
+    ],
+    'tailwind',
+  );
+  assert.equal(tw.error, undefined);
+  assert.match(tw.code, /checked:bg-\[#4f8cff\]/);
+  assert.match(tw.code, /\[&>div\]:w-\[60%\]/);
+  assert.match(tw.code, /\[&_a\]:ml-\[18px\]/);
+  assert.match(tw.code, /border-t-\[1px\]/);
+  assert.match(tw.code, /w-\[48px\] h-\[48px\]/);
+});
+
+test('tailwindable:false 机制对未来的组件仍然生效', () => {
+  components.push({
+    id: '__no_tw__',
+    name: '测试组件',
+    className: 'kw-test',
+    params: [],
+    defaults: {},
+    html: '<div class="{{cls}}"></div>',
+    tailwindable: false,
+  });
+  try {
+    const single = formatComponent('__no_tw__', undefined, 'tailwind');
+    assert.ok(single.error?.includes('测试组件'));
+    assert.equal(single.code, '');
+    const page = formatPage([{ componentId: '__no_tw__', values: {} }], 'tailwind');
+    assert.ok(page.error?.includes('测试组件'));
+  } finally {
+    components.pop();
+  }
 });
 
 test('整页：空清单报错', () => {
@@ -347,18 +469,14 @@ test('planVueInsertion：往同一个 .vue 连插两次只有一个 <template> �
   assert.ok(after2.includes('.kw-btn-2 {'));
 });
 
-test('全部组件默认参数都能生成三种格式（Tailwind 不支持的除外）', () => {
+test('全部组件默认参数都能生成三种格式', () => {
   for (const c of components) {
     const html = formatComponent(c.id, undefined, 'html');
     assert.equal(html.error, undefined, `${c.id} 原生格式失败`);
     const vue = formatComponent(c.id, undefined, 'vue');
     assert.equal(vue.error, undefined, `${c.id} Vue 格式失败`);
     const tw = formatComponent(c.id, undefined, 'tailwind');
-    if (c.tailwindable === false) {
-      assert.ok(tw.error, `${c.id} 应报 Tailwind 不支持`);
-    } else {
-      assert.equal(tw.error, undefined, `${c.id} Tailwind 失败: ${tw.error}`);
-      assert.ok(toTailwindHtml(c.id).html?.includes('class="'), `${c.id} 缺少 class`);
-    }
+    assert.equal(tw.error, undefined, `${c.id} Tailwind 失败: ${tw.error}`);
+    assert.ok(toTailwindHtml(c.id).html?.includes('class="'), `${c.id} 缺少 class`);
   }
 });

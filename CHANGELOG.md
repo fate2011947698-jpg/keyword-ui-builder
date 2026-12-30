@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.6.0 — 2026-12-30
+
+- webview 面板可测试化：`src/webview/main.ts` 拆为 `app.ts`（导出 `initApp()`）+ 2 行入口 `main.ts`
+- 新增 `tests/webview.test.ts`：jsdom 环境下 11 个面板集成测试（关键词搜索/分组、表单联动防抖、格式切换、重置参数、配色主题、页面清单增删排序清空、postMessage 协议、状态持久化与恢复）
+- 引入 oxlint（Rust 写的 ESLint 兼容 linter，原生支持 TS 7；typescript-eslint 目前仅支持 TS <6.1）：`npm run lint`（`--deny-warnings`）
+- CI 与发布 workflow 增加 lint 步骤
+- 单测 66 → 77
+
 ## 0.5.0 — 2026-12-30
 
 - 面板体验增强：

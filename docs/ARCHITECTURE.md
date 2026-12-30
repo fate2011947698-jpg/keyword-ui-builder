@@ -7,7 +7,7 @@
 ```
 ┌──────────────────────── VS Code 窗口 ────────────────────────┐
 │                                                              │
-│  侧边栏 webview 面板（src/webview/main.ts + media/）           │
+│  侧边栏 webview 面板（src/webview/app.ts + main.ts + media/）           │
 │   ├─ 关键词网格（19 个组件）                                   │
 │   ├─ 参数表单（色块 / 滑块 / 下拉 / 开关 / 文本）                 │
 │   ├─ Shadow DOM 实时预览                                      │
@@ -39,7 +39,7 @@
 | 入口 | 产物 | 环境 | 格式 |
 | --- | --- | --- | --- |
 | `src/extension.ts` | `dist/extension.cjs` | Node（扩展宿主，`vscode` 外部化） | CJS |
-| `src/webview/main.ts` | `dist/webview.js` | 浏览器（webview，`<script nonce>` 加载） | IIFE |
+| `src/webview/main.ts`（入口，调用 `app.ts` 的 `initApp()`） | `dist/webview.js` | 浏览器（webview，`<script nonce>` 加载） | IIFE |
 
 项目 `package.json` 是 `"type": "module"`（让 Node 测试直接跑 `.ts` 无警告），所以扩展宿主入口显式用 `.cjs` 后缀。
 
@@ -139,12 +139,12 @@
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、唯一类名避让、`planVueInsertion` 合并逻辑、全组件三格式冒烟
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
+- `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空、postMessage 协议、状态持久化与恢复
 
-CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `typecheck` → `build` → `test`。
+CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `lint`（oxlint）→ `typecheck` → `build` → `test`。
 
 ## 已知限制与后续方向
 
 - 插入的代码是一次性快照（无双向绑定）——需要 source map / AST 级方案
 - 整页是平铺清单，不支持嵌套布局——需要树形模型 + 拖拽
 - Vue 输出是静态 SFC，无 props / 响应式
-- webview 端暂无自动化测试（需要把 `main.ts` 顶层 DOM 操作拆成 `init()`）

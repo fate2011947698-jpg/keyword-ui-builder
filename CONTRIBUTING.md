@@ -15,7 +15,8 @@ npm install
 npm run build        # 构建 dist/extension.cjs 和 dist/webview.js
 npm run watch        # 监听改动自动重建
 npm run typecheck    # tsc --noEmit
-npm test             # node --test 跑全部单测
+npm run lint         # oxlint（warning 也算失败）
+npm test             # node --test 跑全部单测（含 jsdom 的 webview 测试）
 ```
 
 本地调试扩展：VS Code 打开本目录按 **F5**，或命令行
@@ -28,7 +29,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 
 ## 提交 PR 前
 
-1. `npm run typecheck` 0 错
+1. `npm run typecheck` 0 错、`npm run lint` 0 警告
 2. `npm test` 全绿
 3. `npm run build` 成功
 4. 改动了生成逻辑 / 组件定义，请顺手补或改单测

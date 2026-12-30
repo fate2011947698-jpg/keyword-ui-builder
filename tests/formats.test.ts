@@ -7,8 +7,10 @@ import {
   generatePage,
   pickUniqueClassName,
   planVueInsertion,
+  sanitizePageItems,
   toTailwindHtml,
 } from '../src/shared/formats.ts';
+import type { PageItem } from '../src/shared/types.ts';
 
 function applyEdits(doc: string, edits: { offset: number; text: string }[]): string {
   let out = doc;
@@ -436,6 +438,170 @@ test('整页：空清单报错', () => {
   assert.ok(formatPage([], 'html').error);
   assert.ok(formatPage([], 'tailwind').error);
   assert.ok(formatPage([], 'vue').error);
+});
+
+test('Tailwind：布局容器 row / column / grid / section', () => {
+  const row = formatComponent('row', undefined, 'tailwind');
+  assert.equal(row.error, undefined);
+  assert.match(row.code, /flex flex-row/);
+  assert.match(row.code, /gap-\[16px\]/);
+  assert.match(row.code, /items-center/);
+  assert.match(row.code, /justify-start/);
+  assert.match(row.code, /min-h-\[24px\]/);
+  assert.match(row.code, /p-0/);
+  const rowWrap = formatComponent('row', { wrap: true, justify: 'space-between', padding: '16px' }, 'tailwind');
+  assert.match(rowWrap.code, /flex-wrap/);
+  assert.match(rowWrap.code, /justify-between/);
+  assert.match(rowWrap.code, /p-\[16px\]/);
+
+  const col = formatComponent('column', { justify: 'center' }, 'tailwind');
+  assert.equal(col.error, undefined);
+  assert.match(col.code, /flex-col/);
+  assert.match(col.code, /justify-center/);
+  assert.match(col.code, /items-stretch/);
+
+  const grid = formatComponent('grid', { columns: 4 }, 'tailwind');
+  assert.equal(grid.error, undefined);
+  assert.ok(classList(grid.code).includes('grid'), 'grid 容器应有 display:grid 的 grid 类');
+  assert.match(grid.code, /grid-cols-4/);
+  assert.match(grid.code, /gap-\[16px\]/);
+  assert.ok(!grid.code.includes('var('), '不能输出引用未定义变量的类');
+
+  const sec = formatComponent('section', undefined, 'tailwind');
+  assert.equal(sec.error, undefined);
+  assert.match(sec.code, /flex flex-col/);
+  assert.match(sec.code, /gap-\[12px\]/);
+  assert.match(sec.code, /w-full/);
+  assert.match(sec.code, /max-w-\[720px\]/);
+  assert.match(sec.code, /bg-\[#ffffff\]/);
+  assert.match(sec.code, /rounded-xl/);
+  assert.match(sec.code, /p-\[20px\]/);
+});
+
+test('整页嵌套：容器递归生成，子元素嵌入，类名按先序全局唯一', () => {
+  const items: PageItem[] = [
+    {
+      componentId: 'column',
+      values: {},
+      children: [
+        { componentId: 'button', values: {} },
+        {
+          componentId: 'row',
+          values: { gap: 8 },
+          children: [
+            { componentId: 'badge', values: {} },
+            { componentId: 'badge', values: {} },
+          ],
+        },
+      ],
+    },
+    { componentId: 'button', values: {} },
+  ];
+  const page = generatePage(items);
+  // 类名按基类各自扫描：column=kw-column-1，两个 button 依次 kw-btn-1 / kw-btn-2，
+  // row=kw-row-1，两个 badge 依次 kw-badge-1 / kw-badge-2
+  assert.match(page.css, /\.kw-column-1 \{/);
+  assert.match(page.css, /\.kw-btn-1 \{/);
+  assert.match(page.css, /\.kw-btn-2 \{/);
+  assert.match(page.css, /\.kw-row-1 \{/);
+  assert.match(page.css, /\.kw-badge-1 \{/);
+  assert.match(page.css, /\.kw-badge-2 \{/);
+  assert.match(page.css, /gap: 8px;/);
+  // 嵌套结构：row 在 column 里，row 里有两个 badge，末尾的 button 在顶层
+  assert.match(
+    page.bodyHtml,
+    /<div class="kw-column-1">[\s\S]*<button class="kw-btn-1">点击我<\/button>[\s\S]*<div class="kw-row-1">[\s\S]*kw-badge-1[\s\S]*kw-badge-2[\s\S]*<\/div>[\s\S]*<\/div>[\s\S]*<button class="kw-btn-2">/,
+  );
+  assert.ok(page.fullDoc.includes('<div class="kw-column-1">'));
+
+  // 非容器组件的 children 被忽略
+  const page2 = generatePage([
+    { componentId: 'button', values: {}, children: [{ componentId: 'badge', values: {} }] },
+  ]);
+  assert.ok(!page2.css.includes('kw-badge'));
+  assert.ok(!page2.bodyHtml.includes('kw-badge'));
+});
+
+test('整页嵌套：grid 用 --kw-cols 变量控制列数', () => {
+  const page = generatePage([
+    {
+      componentId: 'grid',
+      values: { columns: 3 },
+      children: [
+        { componentId: 'card', values: {} },
+        { componentId: 'card', values: {} },
+      ],
+    },
+  ]);
+  assert.match(page.css, /--kw-cols: 3;/);
+  assert.match(page.css, /grid-template-columns: repeat\(var\(--kw-cols\), minmax\(0, 1fr\)\);/);
+  assert.match(page.bodyHtml, /<div class="kw-grid-1">[\s\S]*kw-card-1[\s\S]*kw-card-2[\s\S]*<\/div>/);
+});
+
+test('整页嵌套：Tailwind 与 Vue 也递归生成', () => {
+  const items: PageItem[] = [
+    {
+      componentId: 'column',
+      values: {},
+      children: [{ componentId: 'button', values: {} }],
+    },
+  ];
+  const tw = formatPage(items, 'tailwind');
+  assert.equal(tw.error, undefined);
+  assert.match(tw.code, /flex-col/);
+  assert.match(tw.code, /bg-\[#4f8cff\]/);
+  assert.match(tw.code, /<div class="flex flex-col[^"]*">\s*<button class="/);
+
+  const vue = formatPage(items, 'vue');
+  assert.equal(vue.error, undefined);
+  assert.ok(vue.code.includes('<div class="kw-column-1">'));
+  assert.ok(vue.code.includes('<button class="kw-btn-1">点击我</button>'));
+  assert.ok(vue.code.includes('.kw-column-1 {'));
+});
+
+test('整页 Tailwind：嵌套里的未知组件也会报错点名', () => {
+  const out = formatPage(
+    [{ componentId: 'column', values: {}, children: [{ componentId: 'ghost', values: {} }] }],
+    'tailwind',
+  );
+  assert.ok(out.error?.includes('ghost'));
+  assert.equal(out.code, '');
+});
+
+test('整页嵌套避让：existingText 影响所有层级', () => {
+  const page = generatePage(
+    [{ componentId: 'row', values: {}, children: [{ componentId: 'button', values: {} }] }],
+    'stack',
+    '.kw-row-1 {}\n.kw-btn-1 {}',
+  );
+  assert.match(page.css, /\.kw-row-2 \{/);
+  assert.match(page.css, /\.kw-btn-2 \{/);
+});
+
+test('sanitizePageItems：递归校验并规范化 children', () => {
+  const clean = sanitizePageItems([
+    {
+      componentId: 'column',
+      values: { gap: 10 },
+      children: [
+        { componentId: 'button', values: {} },
+        { componentId: 'ghost', values: {} },
+        'junk',
+        { componentId: 'row', children: [{ componentId: 'badge', values: undefined }] },
+      ],
+    },
+    null,
+    { componentId: 'button' },
+  ]);
+  assert.equal(clean.length, 2);
+  assert.equal(clean[0].children?.length, 2);
+  assert.deepEqual(clean[0].children?.[1], {
+    componentId: 'row',
+    values: {},
+    children: [{ componentId: 'badge', values: {}, children: [] }],
+  });
+  assert.deepEqual(clean[1], { componentId: 'button', values: {}, children: [] });
+  assert.deepEqual(sanitizePageItems('not-an-array'), []);
 });
 
 test('pickUniqueClassName：避开已存在的规则与类属性', () => {

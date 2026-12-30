@@ -962,6 +962,186 @@ export const components: ComponentDef[] = [
     },
     html: '<div class="{{cls}}"></div>',
   },
+  {
+    id: 'row',
+    name: '行',
+    className: 'kw-row',
+    group: '布局',
+    container: true,
+    tailwindComplete: true,
+    params: [
+      { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 0, max: 48, step: 4 },
+      {
+        key: 'justify', label: '水平对齐', type: 'select', cssProp: 'justify-content',
+        options: [
+          { label: '起始', value: 'flex-start' },
+          { label: '居中', value: 'center' },
+          { label: '末尾', value: 'flex-end' },
+          { label: '两端', value: 'space-between' },
+        ],
+      },
+      {
+        key: 'align', label: '垂直对齐', type: 'select', cssProp: 'align-items',
+        options: [
+          { label: '居中', value: 'center' },
+          { label: '起始', value: 'flex-start' },
+          { label: '末尾', value: 'flex-end' },
+          { label: '拉伸', value: 'stretch' },
+        ],
+      },
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '无', value: '0' },
+          { label: '小', value: '8px' },
+          { label: '中', value: '16px' },
+          { label: '大', value: '24px' },
+        ],
+      },
+      { key: 'wrap', label: '自动换行', type: 'toggle', cssProp: 'flex-wrap', valueOn: 'wrap' },
+    ],
+    defaults: {
+      gap: 16,
+      justify: 'flex-start',
+      align: 'center',
+      padding: '0',
+      wrap: false,
+    },
+    html: '<div class="{{cls}}">{{children}}</div>',
+    baseCss: ['display: flex;', 'flex-direction: row;', 'box-sizing: border-box;', 'min-height: 24px;'],
+  },
+  {
+    id: 'column',
+    name: '列',
+    className: 'kw-column',
+    group: '布局',
+    container: true,
+    tailwindComplete: true,
+    params: [
+      { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 0, max: 48, step: 4 },
+      {
+        key: 'justify', label: '垂直对齐', type: 'select', cssProp: 'justify-content',
+        options: [
+          { label: '起始', value: 'flex-start' },
+          { label: '居中', value: 'center' },
+          { label: '末尾', value: 'flex-end' },
+          { label: '两端', value: 'space-between' },
+        ],
+      },
+      {
+        key: 'align', label: '水平对齐', type: 'select', cssProp: 'align-items',
+        options: [
+          { label: '拉伸', value: 'stretch' },
+          { label: '居中', value: 'center' },
+          { label: '起始', value: 'flex-start' },
+          { label: '末尾', value: 'flex-end' },
+        ],
+      },
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '无', value: '0' },
+          { label: '小', value: '8px' },
+          { label: '中', value: '16px' },
+          { label: '大', value: '24px' },
+        ],
+      },
+    ],
+    defaults: {
+      gap: 12,
+      justify: 'flex-start',
+      align: 'stretch',
+      padding: '0',
+    },
+    html: '<div class="{{cls}}">{{children}}</div>',
+    baseCss: ['display: flex;', 'flex-direction: column;', 'box-sizing: border-box;', 'min-height: 24px;'],
+  },
+  {
+    id: 'grid',
+    name: '栅格',
+    className: 'kw-grid',
+    group: '布局',
+    container: true,
+    tailwindComplete: true,
+    params: [
+      {
+        key: 'columns', label: '列数', type: 'number', cssProp: '--kw-cols', min: 1, max: 6, step: 1,
+        tw: (v) => `grid-cols-${v}`,
+      },
+      { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 0, max: 48, step: 4 },
+      {
+        key: 'align', label: '对齐', type: 'select', cssProp: 'align-items',
+        options: [
+          { label: '拉伸', value: 'stretch' },
+          { label: '居中', value: 'center' },
+          { label: '起始', value: 'flex-start' },
+        ],
+      },
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '无', value: '0' },
+          { label: '小', value: '8px' },
+          { label: '中', value: '16px' },
+          { label: '大', value: '24px' },
+        ],
+      },
+    ],
+    defaults: {
+      columns: 3,
+      gap: 16,
+      align: 'stretch',
+      padding: '0',
+    },
+    html: '<div class="{{cls}}">{{children}}</div>',
+    baseCss: [
+      'display: grid;',
+      'grid-template-columns: repeat(var(--kw-cols), minmax(0, 1fr));',
+      'box-sizing: border-box;',
+      'min-height: 24px;',
+    ],
+  },
+  {
+    id: 'section',
+    name: '区块',
+    className: 'kw-section',
+    group: '布局',
+    container: true,
+    tailwindComplete: true,
+    themeRoles: { bg: 'surface' },
+    params: [
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '小', value: '12px' },
+          { label: '中', value: '20px' },
+          { label: '大', value: '28px' },
+        ],
+      },
+      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
+      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 24, step: 1 },
+      { key: 'maxWidth', label: '最大宽度', type: 'number', cssProp: 'max-width', unit: 'px', min: 280, max: 1000, step: 20 },
+      { key: 'shadow', label: '阴影', type: 'toggle', cssProp: 'box-shadow', valueOn: '0 4px 16px rgba(0, 0, 0, 0.08)' },
+      { key: 'border', label: '边框', type: 'toggle', cssProp: 'border', valueOn: '1px solid #e3e6eb' },
+    ],
+    defaults: {
+      padding: '20px',
+      bg: '#ffffff',
+      radius: 12,
+      maxWidth: 720,
+      shadow: false,
+      border: false,
+    },
+    html: '<div class="{{cls}}">{{children}}</div>',
+    baseCss: [
+      'display: flex;',
+      'flex-direction: column;',
+      'gap: 12px;',
+      'box-sizing: border-box;',
+      'width: 100%;',
+      'min-height: 24px;',
+    ],
+  },
 ];
 
 export function getComponent(id: string): ComponentDef | undefined {

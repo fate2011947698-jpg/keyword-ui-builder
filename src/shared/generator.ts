@@ -34,6 +34,8 @@ export function isParamSkipped(def: ParamDef, merged: ParamValues): boolean {
 export interface GenerateOptions {
   /** 覆盖组件默认类名（整页组装 / 插入避让时用来给组件起唯一类名） */
   className?: string;
+  /** 容器组件的子元素 HTML，替换模板里的 {{children}} 占位（整页嵌套时由 generatePage 传入） */
+  childrenHtml?: string;
 }
 
 export function generateCode(
@@ -64,10 +66,11 @@ export function generateCode(
   let css = `.${className} {\n${decls.map((d) => `  ${d}`).join('\n')}\n}`;
   if (def.extraCss) css += `\n\n${def.extraCss.replaceAll('{{cls}}', className)}`;
 
-  // HTML：模板占位符替换，除 {{cls}} 外所有值都做 HTML 转义
-  const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
-    escapeHtml(key === 'cls' ? className : String(merged[key] ?? '')),
-  );
+  // HTML：模板占位符替换，除 {{cls}} 与 {{children}} 外所有值都做 HTML 转义
+  const html = def.html.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    if (key === 'children') return opts?.childrenHtml ?? '';
+    return escapeHtml(key === 'cls' ? className : String(merged[key] ?? ''));
+  });
 
   // 整页预览文档
   const previewDoc = `<!DOCTYPE html>

@@ -56,6 +56,8 @@ export interface ComponentDef {
   twExtra?: string[];
   /** Tailwind 模式已完整覆盖 extraCss（如悬停已映射成 hover: 变体），输出时不再标注「精简版」 */
   tailwindComplete?: boolean;
+  /** 是否为可嵌套子元素的布局容器（行 / 列 / 栅格 / 区块）；只有容器组件的 html 模板才会用到 {{children}} */
+  container?: boolean;
 }
 
 export type ParamValues = Record<string, string | number | boolean>;
@@ -72,8 +74,9 @@ export type OutputFormat = 'html' | 'tailwind' | 'vue';
 /** 整页排版布局 */
 export type PageLayout = 'stack' | 'column' | 'row';
 
-/** 页面清单里的一项：组件 id + 当时定格的参数值 */
+/** 页面清单里的一项：组件 id + 当时定格的参数值；容器组件可有 children 子项（递归同构） */
 export interface PageItem {
   componentId: string;
   values: ParamValues;
+  children?: PageItem[];
 }

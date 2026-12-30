@@ -1,5 +1,16 @@
 # 更新日志
 
+## 0.7.0 — 2026-12-30
+
+- 整页支持嵌套（树形模型）：
+  - `PageItem.children[]` 递归同构；`ComponentDef.container` 标记容器；容器模板用 `{{children}}` 占位
+  - 新增 4 个布局容器组件：行（flex 横排）、列（flex 纵排）、栅格（grid 等分列）、区块（背景/圆角/最大宽度/内边距）——共 23 个组件，全部三格式
+  - `generatePage` / `formatPage` / `toTailwindHtml` 递归生成；类名按基类各自避让，嵌套层级同样处理；非容器组件的 children 被忽略
+  - webview 页面清单改为树：每行 ↑ ↓ →（缩进到上一个容器）←（取消缩进）✕；角标统计含嵌套；旧状态自动兼容
+  - 扩展端 `insertPage` 改用递归 `sanitizePageItems` 校验
+  - `twUtility` 补 flex-direction / flex-wrap / max-width / min-height，display 支持 grid
+- 单测 77 → 85；文档同步
+
 ## 0.6.0 — 2026-12-30
 
 - webview 面板可测试化：`src/webview/main.ts` 拆为 `app.ts`（导出 `initApp()`）+ 2 行入口 `main.ts`

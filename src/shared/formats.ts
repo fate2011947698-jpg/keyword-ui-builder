@@ -131,6 +131,21 @@ function twUtility(prop: string, value: string): string | null {
       return v === 'separate' ? 'border-separate' : v === 'collapse' ? 'border-collapse' : `[border-collapse:${twValue(v)}]`;
     case 'border-spacing':
       return v === '0' ? 'border-spacing-0' : `border-spacing-[${twValue(v)}]`;
+    case 'flex-direction': {
+      const map: Record<string, string> = {
+        row: 'flex-row',
+        column: 'flex-col',
+        'row-reverse': 'flex-row-reverse',
+        'column-reverse': 'flex-col-reverse',
+      };
+      return map[v] ?? `[flex-direction:${twValue(v)}]`;
+    }
+    case 'flex-wrap':
+      return v === 'wrap' || v === 'nowrap' || v === 'wrap-reverse' ? `flex-${v}` : `[flex-wrap:${twValue(v)}]`;
+    case 'max-width':
+      return `max-w-[${twValue(v)}]`;
+    case 'min-height':
+      return `min-h-[${twValue(v)}]`;
     case 'text-align':
       if (v === 'left' || v === 'center' || v === 'right') return `text-${v}`;
       return `[text-align:${twValue(v)}]`;
@@ -164,7 +179,7 @@ function twUtility(prop: string, value: string): string | null {
     case 'box-sizing':
       return v === 'border-box' ? 'box-border' : `[box-sizing:${twValue(v)}]`;
     case 'display':
-      return ['inline-block', 'inline-flex', 'flex', 'block', 'inline', 'none'].includes(v)
+      return ['inline-block', 'inline-flex', 'flex', 'block', 'inline', 'none', 'grid', 'inline-grid'].includes(v)
         ? v
         : `[display:${twValue(v)}]`;
     default:
@@ -197,7 +212,11 @@ export interface TailwindResult {
 }
 
 /** 把组件转成「class 里全是 Tailwind 工具类」的 HTML */
-export function toTailwindHtml(id: string, values?: Partial<ParamValues>): TailwindResult {
+export function toTailwindHtml(
+  id: string,
+  values?: Partial<ParamValues>,
+  opts?: { childrenHtml?: string },
+): TailwindResult {
   const def = getComponent(id);
   if (!def) return { error: `未知关键词组件: ${id}` };
   if (def.tailwindable === false) {
@@ -260,9 +279,10 @@ export function toTailwindHtml(id: string, values?: Partial<ParamValues>): Tailw
   const cls = [...new Set(utilities)].join(' ');
   // 注意：cls 不能走 escapeHtml——Tailwind 任意变体需要字面量 & 与 >（如 [&>h3]:text-base），
   // Tailwind 是扫源码文本找候选类的，转成 &amp; 就认不出来了；只转义能破坏属性边界的双引号
-  const html = (def.twHtml ?? def.html).replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
-    key === 'cls' ? cls.replace(/"/g, '&quot;') : escapeHtml(String(merged[key] ?? '')),
-  );
+  const html = (def.twHtml ?? def.html).replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    if (key === 'children') return opts?.childrenHtml ?? '';
+    return key === 'cls' ? cls.replace(/"/g, '&quot;') : escapeHtml(String(merged[key] ?? ''));
+  });
   const simplified = skipped || (Boolean(def.extraCss) && !def.tailwindComplete);
   return { html, simplified };
 }
@@ -439,11 +459,32 @@ export interface GeneratedPage {
  * 把页面清单生成为原生整页；同类组件的多个实例用 -1/-2 序号类名避免互相干扰。
  * existingText 传当前文档已有文本时，会跳过已被占用的类名（再次插入整页不会覆盖旧规则）。
  */
+/** 递归校验并规范化页面清单（扩展端收到 webview 数据时用；children 统一为数组） */
+export function sanitizePageItems(raw: unknown): PageItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PageItem[] = [];
+  for (const it of raw) {
+    if (!it || typeof it !== 'object') continue;
+    const obj = it as { componentId?: unknown; values?: unknown; children?: unknown };
+    if (typeof obj.componentId !== 'string' || !getComponent(obj.componentId)) continue;
+    const values = obj.values && typeof obj.values === 'object' ? (obj.values as ParamValues) : {};
+    out.push({
+      componentId: obj.componentId,
+      values: { ...values },
+      children: sanitizePageItems(obj.children),
+    });
+  }
+  return out;
+}
+
 export function generatePage(items: PageItem[], layout: PageLayout = 'stack', existingText = ''): GeneratedPage {
   const used = new Set<string>();
-  const parts = items.map((item) => {
+
+  /** 递归生成一个节点：先序遍历取唯一类名，容器把子元素 HTML 塞进 {{children}} */
+  function build(item: PageItem): { css: string[]; html: string } {
     const def = getComponent(item.componentId);
-    const base = def?.className ?? 'kw-item';
+    if (!def) throw new Error(`未知关键词组件: ${item.componentId}`);
+    const base = def.className;
     let n = 1;
     let className = `${base}-${n}`;
     while (used.has(className) || isClassNameTaken(className, existingText)) {
@@ -451,12 +492,21 @@ export function generatePage(items: PageItem[], layout: PageLayout = 'stack', ex
       className = `${base}-${n}`;
     }
     used.add(className);
-    return generateCode(item.componentId, item.values, { className });
-  });
+
+    // 只有容器组件才递归 children；普通组件的 children 被忽略
+    const childParts = def.container ? (item.children ?? []).map(build) : [];
+    const childrenHtml = childParts.length
+      ? `\n${indentLines(childParts.map((c) => c.html).join('\n'), 2)}\n`
+      : '';
+    const own = generateCode(item.componentId, item.values, { className, childrenHtml });
+    return { css: [...childParts.flatMap((c) => c.css), own.css], html: own.html };
+  }
+
+  const parts = items.map(build);
 
   // 容器类名也避让：目标文档已有 .kw-page 规则时改用 .kw-page-2 …
   const wrapperClass = pickUniqueClassName('kw-page', existingText);
-  const css = `${parts.map((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout](wrapperClass)}`;
+  const css = `${parts.flatMap((p) => p.css).join('\n\n')}\n\n${PAGE_LAYOUT_CSS[layout](wrapperClass)}`;
   const inner = parts.map((p) => p.html).join('\n');
   const bodyHtml = `<main class="${wrapperClass}">
 ${indentLines(inner, 2)}
@@ -529,10 +579,16 @@ export function formatPage(
   if (items.length === 0) return { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' };
 
   if (format === 'tailwind') {
-    const bad = items.find((it) => {
-      const d = getComponent(it.componentId);
-      return !d || d.tailwindable === false;
-    });
+    const findBad = (list: PageItem[]): PageItem | undefined => {
+      for (const it of list) {
+        const d = getComponent(it.componentId);
+        if (!d || d.tailwindable === false) return it;
+        const b = findBad(it.children ?? []);
+        if (b) return b;
+      }
+      return undefined;
+    };
+    const bad = findBad(items);
     if (bad) {
       const def = getComponent(bad.componentId);
       return {
@@ -542,9 +598,13 @@ export function formatPage(
           : `未知关键词组件: ${bad.componentId}`,
       };
     }
-    const bodies = items
-      .map((it) => toTailwindHtml(it.componentId, it.values).html ?? '')
-      .join('\n');
+    const buildTw = (item: PageItem): string => {
+      const def = getComponent(item.componentId)!;
+      const kids = def.container ? (item.children ?? []).map(buildTw) : [];
+      const childrenHtml = kids.length ? `\n${indentLines(kids.join('\n'), 2)}\n` : '';
+      return toTailwindHtml(item.componentId, item.values, { childrenHtml }).html ?? '';
+    };
+    const bodies = items.map(buildTw).join('\n');
     return { code: twPageDoc(bodies, layout) };
   }
 

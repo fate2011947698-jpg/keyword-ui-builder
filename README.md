@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.6.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.6.0-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.7.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.7.0-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -14,12 +14,12 @@
 
 ## ✨ 功能特性
 
-- **19 个内置关键词组件**：按钮、输入框、下拉框、复选框、链接、卡片、标签、标题、段落、提示框、表格、导航栏、开关、滑块、进度条、分割线、头像、气泡提示、间距
+- **23 个内置关键词组件**：按钮、输入框、下拉框、复选框、链接、卡片、标签、标题、段落、提示框、表格、导航栏、开关、滑块、进度条、分割线、头像、气泡提示、间距，以及 4 个可嵌套的布局容器——行、列、栅格、区块
 - **参数表单 + 实时预览**：颜色取色器、滑块、下拉、开关，参数一改预览立刻变（Shadow DOM 隔离样式）；关键词搜索与分组、重置参数、6 套配色主题一键套用
 - **三种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件
-- **页面清单**：把调好的组件「加入清单」，↑↓ 排序、✕ 移除，三种页面布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
+- **页面清单 + 容器嵌套**：把调好的组件「加入清单」，↑↓ 排序、→← 缩进 / 取消缩进（把元素放进行 / 列 / 栅格 / 区块容器，容器可再套容器）、✕ 移除；三种整页布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- **零运行时依赖**，产物小；77 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
+- **零运行时依赖**，产物小；85 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -38,7 +38,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.6.0.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.7.0.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -63,7 +63,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 
 **「组件」页**：选一个关键词 → 改参数（预览实时变化）→ 选输出格式 → 「插入到编辑器」或「复制代码」。点「＋ 加入页面清单」把当前组件和参数定格下来，攒进页面清单。
 
-**「页面清单」页**：列表里 ↑ ↓ 排序、✕ 移除；选择**页面布局**；整页预览；一键插入/复制整页（整页里同类组件的多个实例自动用 `-1`、`-2` 序号类名避免互相干扰）。
+**「页面清单」页**：列表里 ↑ ↓ 排序、→ 缩进（把当前项放进上一个**容器**）、← 取消缩进、✕ 移除；选择**页面布局**；整页预览；一键插入/复制整页（整页里同类组件的多个实例自动用 `-1`、`-2` 序号类名避免互相干扰，嵌套层级同样避让）。
 
 插入规则：
 
@@ -73,7 +73,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - Tailwind 输出：**14 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
 
-## 🧩 内置关键词（19 个）
+## 🧩 内置关键词（23 个）
 
 | 类别 | 组件 |
 | --- | --- |
@@ -81,6 +81,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 | 排版 | 标题、段落、间距 |
 | 反馈与提示 | 提示框、进度条、开关、滑块、气泡提示 |
 | 展示 | 表格、导航栏、分割线、头像 |
+| 布局容器 | 行、列、栅格、区块（可嵌套子元素；行/列为 flex，栅格为 grid 等分列） |
 
 样式能力：悬停变亮/上浮、过渡动画、聚焦边框、渐变背景、阴影/边框开关等。
 
@@ -112,7 +113,7 @@ src/webview/app.ts        面板逻辑：标签页、关键词网格、表单、
 src/webview/main.ts       webview 入口（调用 initApp）
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器/格式化/主题/webview 单测（77 个）
+tests/                    生成器/格式化/主题/webview 单测（85 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南
@@ -133,6 +134,7 @@ CHANGELOG.md              更新日志
 - 条件输出：`skipValue`（值为 X 时不输出）、`skipIf`（另一个参数为 X 时不输出）
 - Tailwind：`tw` 参数级映射、`twExtra` 附加工具类、`twHtml` Tailwind 专用模板、`tailwindable: false` 表示不支持
 - HTML 模板里 `{{cls}}` 是最终类名，`{{key}}` 是参数值（自动 HTML 转义）
+- 容器组件：`container: true`，HTML 模板里用 `{{children}}` 占位——整页组装时会递归填入子元素
 - 面板与主题：`group` 指定关键词分组；`themeRoles` 把颜色参数映射到主题角色（新增颜色参数时记得补，测试会检查）
 
 细节见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -140,7 +142,7 @@ CHANGELOG.md              更新日志
 ## ⚠️ 已知限制
 
 - 插入的代码是一次性快照，没有与面板的双向绑定（已用唯一类名避开重复插入冲突）
-- 整页是平铺清单，不支持组件嵌套（做布局容器需要树形模型）
+- 嵌套布局没有响应式断点（@media），子项比例以均分为主；层级用缩进按钮调整（暂无拖拽排序）
 - Vue 输出是静态片段，没有 props / 响应式
 
 ## 许可证

@@ -77,12 +77,12 @@ function setup(savedState?: unknown) {
   };
 }
 
-test('初始化：搜索框、四个分组与 19 个关键词都渲染出来', () => {
+test('初始化：搜索框、五个分组与 23 个关键词都渲染出来', () => {
   const t = setup();
   assert.ok(t.$('#palette-search'));
   const titles = [...t.doc.querySelectorAll('.group-title')].map((e) => e.textContent);
-  assert.deepEqual(titles, ['基础与表单', '排版', '反馈与提示', '展示']);
-  assert.equal(t.chips().length, 19);
+  assert.deepEqual(titles, ['基础与表单', '排版', '反馈与提示', '展示', '布局']);
+  assert.equal(t.chips().length, 23);
   // 默认选中第一个组件（按钮）并渲染代码与预览
   assert.ok(t.$('#code').textContent?.includes('.kw-btn {'));
   assert.ok(t.$('#preview').shadowRoot, '预览 Shadow DOM 应已挂载');
@@ -102,7 +102,7 @@ test('搜索过滤：命中 / 空态 / 清空恢复', () => {
   assert.equal(t.chips().length, 0);
   assert.ok(t.doc.querySelector('.empty-hint')?.textContent?.includes('没有匹配'));
   typeSearch('');
-  assert.equal(t.chips().length, 19);
+  assert.equal(t.chips().length, 23);
 });
 
 test('切换组件：表单与代码跟着变', () => {
@@ -241,4 +241,67 @@ test('清单为空时整页插入被禁用并显示提示', () => {
   t.$<HTMLButtonElement>('#tab-page').click();
   assert.equal(t.$<HTMLButtonElement>('#page-insert').disabled, true);
   assert.ok(t.$('#page-code').textContent?.includes('页面清单还是空的'));
+});
+
+test('页面清单：容器嵌套（缩进 / 取消缩进 / 嵌套生成）', async () => {
+  const t = setup();
+  const badge = () => t.$('#page-count').textContent;
+  const rowBtn = (row: HTMLElement, symbol: string): HTMLButtonElement =>
+    [...row.querySelectorAll('button')].find((b) => b.textContent === symbol) as HTMLButtonElement;
+
+  // 加：行（容器）+ 按钮
+  t.clickChip('行');
+  t.$<HTMLButtonElement>('#add-page').click();
+  await t.sleep(950);
+  t.clickChip('按钮');
+  t.$<HTMLButtonElement>('#add-page').click();
+  assert.equal(badge(), '2');
+  t.$<HTMLButtonElement>('#tab-page').click();
+
+  let rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 2);
+  // 顶层第一行的「取消缩进」禁用；第二行（按钮）上一个元素是容器行 → 可缩进
+  assert.equal(rowBtn(rows[0], '←').disabled, true);
+  assert.equal(rowBtn(rows[1], '→').disabled, false);
+
+  // 缩进：按钮成为「行」的子元素
+  rowBtn(rows[1], '→').click();
+  let pageState = t.getStored()?.page as { children: unknown[] }[];
+  assert.equal(pageState.length, 1);
+  assert.equal(pageState[0].children.length, 1);
+  assert.equal(badge(), '2', '嵌套后总数不变');
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].style.paddingLeft, '20px', '子元素比顶层多缩进 14px');
+  // 整页代码里出现嵌套结构与容器规则
+  const code = t.$('#page-code').textContent ?? '';
+  assert.match(code, /<div class="kw-row-1">\s*<button class="kw-btn-1">点击我<\/button>\s*<\/div>/);
+  assert.match(code, /\.kw-row-1 \{/);
+  assert.match(code, /\.kw-btn-1 \{/);
+
+  // 取消缩进：按钮回到顶层兄弟
+  rowBtn(rows[1], '←').click();
+  pageState = t.getStored()?.page as { children: unknown[] }[];
+  assert.equal(pageState.length, 2);
+  assert.equal(pageState[0].children.length, 0);
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows[1].style.paddingLeft, '6px');
+
+  // 再加一个按钮：它的上一个元素是按钮（非容器）→ 缩进按钮禁用
+  await t.sleep(950);
+  t.$<HTMLButtonElement>('#tab-component').click();
+  t.$<HTMLButtonElement>('#add-page').click();
+  t.$<HTMLButtonElement>('#tab-page').click();
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 3);
+  assert.equal(rowBtn(rows[2], '→').disabled, true);
+
+  // 移除容器行时不残留子元素
+  rowBtn(rows[1], '→').click(); // 第一个按钮缩进「行」里
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 3);
+  rowBtn(rows[0], '✕').click(); // 移除「行」（带着子按钮）
+  pageState = t.getStored()?.page as { children: unknown[] }[];
+  assert.equal(pageState.length, 1, '行连同子元素被移除，只剩顶层的一个按钮');
+  assert.equal(badge(), '1');
 });

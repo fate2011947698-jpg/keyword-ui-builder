@@ -14,6 +14,7 @@ declare function acquireVsCodeApi(): VsCodeApi;
 interface PageEntry {
   componentId: string;
   values: ParamValues;
+  children: PageEntry[];
 }
 
 interface PanelState {
@@ -40,6 +41,23 @@ export function initApp(): void {
     return out;
   }
 
+  /** 把 saved.page 规范成树：旧数据没有 children 字段时补空数组 */
+  function normalizePage(raw: unknown): PageEntry[] {
+    const out: PageEntry[] = [];
+    if (!Array.isArray(raw)) return out;
+    for (const r of raw) {
+      const it = r as Partial<PageEntry> | null;
+      if (it && typeof it.componentId === 'string' && getComponent(it.componentId)) {
+        out.push({
+          componentId: it.componentId,
+          values: it.values && typeof it.values === 'object' ? { ...it.values } : {},
+          children: normalizePage(it.children),
+        });
+      }
+    }
+    return out;
+  }
+
   function loadState(): PanelState {
     const saved = vscode.getState() as Partial<PanelState> | undefined;
     const values = cloneDefaults();
@@ -55,15 +73,7 @@ export function initApp(): void {
     const format: OutputFormat =
       saved?.format === 'tailwind' || saved?.format === 'vue' ? saved.format : 'html';
 
-    const page: PageEntry[] = [];
-    if (Array.isArray(saved?.page)) {
-      for (const raw of saved.page) {
-        const it = raw as PageEntry | null;
-        if (it && typeof it.componentId === 'string' && getComponent(it.componentId)) {
-          page.push({ componentId: it.componentId, values: { ...it.values } });
-        }
-      }
-    }
+    const page: PageEntry[] = normalizePage(saved?.page);
 
     const tab: 'component' | 'page' = saved?.tab === 'page' ? 'page' : 'component';
     const pageLayout: PageLayout =
@@ -488,9 +498,14 @@ export function initApp(): void {
 
   // ---------- 页面清单 ----------
 
+  function countItems(list: PageEntry[]): number {
+    return list.reduce((n, it) => n + 1 + countItems(it.children), 0);
+  }
+
   function updatePageBadge(): void {
-    pageCountEl.textContent = String(state.page.length);
-    pageCountEl.classList.toggle('zero', state.page.length === 0);
+    const total = countItems(state.page);
+    pageCountEl.textContent = String(total);
+    pageCountEl.classList.toggle('zero', total === 0);
   }
 
   function renderPageList(): void {
@@ -502,47 +517,100 @@ export function initApp(): void {
       pageListEl.appendChild(hint);
       return;
     }
-    state.page.forEach((entry, i) => {
-      const def = getComponent(entry.componentId);
-      const row = document.createElement('div');
-      row.className = 'page-row';
 
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = `${i + 1}. ${def?.name ?? entry.componentId}`;
-      row.appendChild(name);
+    const iconBtn = (text: string, title: string, disabled: boolean, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.className = 'icon-btn';
+      b.textContent = text;
+      b.title = title;
+      b.disabled = disabled;
+      b.addEventListener('click', onClick);
+      return b;
+    };
 
-      const iconBtn = (text: string, title: string, disabled: boolean, onClick: () => void) => {
-        const b = document.createElement('button');
-        b.className = 'icon-btn';
-        b.textContent = text;
-        b.title = title;
-        b.disabled = disabled;
-        b.addEventListener('click', onClick);
-        return b;
-      };
-      row.appendChild(iconBtn('↑', '上移', i === 0, () => moveItem(i, -1)));
-      row.appendChild(iconBtn('↓', '下移', i === state.page.length - 1, () => moveItem(i, 1)));
-      row.appendChild(iconBtn('✕', '移除', false, () => removeItem(i)));
+    // 先序遍历树：子元素紧跟父元素后面渲染，用左侧缩进表示层级
+    const renderRows = (list: PageEntry[], path: number[], depth: number): void => {
+      list.forEach((entry, i) => {
+        const def = getComponent(entry.componentId);
+        const row = document.createElement('div');
+        row.className = 'page-row';
+        row.style.paddingLeft = `${6 + depth * 14}px`;
 
-      pageListEl.appendChild(row);
-    });
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = `${i + 1}. ${def?.name ?? entry.componentId}`;
+        row.appendChild(name);
+
+        const prev = i > 0 ? list[i - 1] : undefined;
+        const canIndent = Boolean(prev && getComponent(prev.componentId)?.container);
+        row.appendChild(iconBtn('↑', '上移', i === 0, () => moveItemAt(path, i, -1)));
+        row.appendChild(iconBtn('↓', '下移', i === list.length - 1, () => moveItemAt(path, i, 1)));
+        row.appendChild(
+          iconBtn(
+            '→',
+            canIndent ? '缩进：放进上一个容器' : '缩进（上一个元素不是容器）',
+            !canIndent,
+            () => indentItemAt(path, i),
+          ),
+        );
+        row.appendChild(iconBtn('←', '取消缩进', path.length === 0, () => outdentItemAt(path, i)));
+        row.appendChild(iconBtn('✕', '移除', false, () => removeItemAt(path, i)));
+        pageListEl.appendChild(row);
+
+        if (def?.container && entry.children.length > 0) {
+          renderRows(entry.children, [...path, i], depth + 1);
+        }
+      });
+    };
+    renderRows(state.page, [], 0);
   }
 
-  function moveItem(i: number, delta: number): void {
+  /** 按路径取兄弟列表（path 为从根到父级的各层下标；空数组就是顶层） */
+  function listAt(path: number[]): PageEntry[] {
+    let list = state.page;
+    for (const idx of path) list = list[idx].children;
+    return list;
+  }
+
+  function moveItemAt(path: number[], i: number, delta: number): void {
+    const list = listAt(path);
     const j = i + delta;
-    if (j < 0 || j >= state.page.length) return;
-    const tmp = state.page[i];
-    state.page[i] = state.page[j];
-    state.page[j] = tmp;
+    if (j < 0 || j >= list.length) return;
+    const tmp = list[i];
+    list[i] = list[j];
+    list[j] = tmp;
     save();
     renderPage();
   }
 
-  function removeItem(i: number): void {
-    state.page.splice(i, 1);
+  /** 缩进：成为前一个兄弟（必须是容器）的最后一个子元素 */
+  function indentItemAt(path: number[], i: number): void {
+    const list = listAt(path);
+    if (i === 0) return;
+    const target = list[i - 1];
+    if (!getComponent(target.componentId)?.container) return;
+    const [moved] = list.splice(i, 1);
+    target.children.push(moved);
     save();
-    updatePageBadge();
+    renderPage();
+  }
+
+  /** 取消缩进：成为父元素（在上一级里）的下一个兄弟 */
+  function outdentItemAt(path: number[], i: number): void {
+    if (path.length === 0) return;
+    const list = listAt(path);
+    const parentIndex = path[path.length - 1];
+    const grand = listAt(path.slice(0, -1));
+    const [moved] = list.splice(i, 1);
+    grand.splice(parentIndex + 1, 0, moved);
+    save();
+    renderPage();
+  }
+
+  function removeItemAt(path: number[], i: number): void {
+    const list = listAt(path);
+    list.splice(i, 1);
+    save();
     renderPage();
   }
 
@@ -623,6 +691,7 @@ export function initApp(): void {
     state.page.push({
       componentId: state.selectedId,
       values: { ...state.values[state.selectedId] },
+      children: [],
     });
     save();
     updatePageBadge();

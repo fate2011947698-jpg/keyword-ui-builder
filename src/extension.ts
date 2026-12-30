@@ -8,6 +8,7 @@ import {
   generatePage,
   pickUniqueClassName,
   planVueInsertion,
+  sanitizePageItems,
   TAILWIND_CDN,
 } from './shared/formats.ts';
 import type { OutputFormat, PageItem, PageLayout, ParamValues } from './shared/types.ts';
@@ -37,7 +38,7 @@ interface PanelMessage {
   values?: ParamValues;
   format?: string;
   layout?: string;
-  items?: PageItem[];
+  items?: unknown;
   text?: string;
 }
 
@@ -230,13 +231,8 @@ ${inner}
     });
   }
 
-  private async insertPage(rawItems: PageItem[], format: OutputFormat, layout: PageLayout): Promise<void> {
-    const items: PageItem[] = rawItems
-      .filter((it) => it && typeof it.componentId === 'string' && getComponent(it.componentId))
-      .map((it) => ({
-        componentId: it.componentId,
-        values: it.values && typeof it.values === 'object' ? it.values : {},
-      }));
+  private async insertPage(rawItems: unknown, format: OutputFormat, layout: PageLayout): Promise<void> {
+    const items: PageItem[] = sanitizePageItems(rawItems);
     if (items.length === 0) {
       vscode.window.showWarningMessage('关键词 UI：页面清单为空');
       return;

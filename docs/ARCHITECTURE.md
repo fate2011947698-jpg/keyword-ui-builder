@@ -64,6 +64,8 @@
 | 字段 | 作用 |
 | --- | --- |
 | `id` / `name` / `className` | 组件 id、中文名、默认类名（如 `kw-btn`） |
+| `group` | 面板关键词网格里的分组名（基础与表单 / 排版 / 反馈与提示 / 展示） |
+| `themeRoles` | 颜色参数 key → 配色主题角色（primary / onPrimary / secondary / surface / text / border / soft / track） |
 | `params` / `defaults` | 参数定义与默认值 |
 | `html` | HTML 模板：`{{cls}}` = 最终类名，`{{key}}` = 参数值（自动 HTML 转义） |
 | `twHtml` | Tailwind 模式专用 HTML 模板（默认同 `html`）：去掉 `{{cls}}-xxx` 子类名，交给任意变体表达 |
@@ -118,6 +120,10 @@
 - 单组件插入同样避让：`pickUniqueClassName(base, documentText)` 检查 `.name {` 与 `class="name"`，三种输出格式共用这个入口
 - 插入到 `.vue` 文档：`planVueInsertion(documentText, html, css, fallbackSfc, cursorOffset)` 返回纯文本编辑计划（偏移 + 文本）——有 `<template>` 就把 html 并到 `</template>` 前、有 `<style>` 就把 css 并进去（没有则末尾补 `<style scoped>`）；没有骨架（空文件）退回插入整块 SFC。因为是纯函数，可以直接单测「连插两次只有一个 `<template>`」
 
+## 配色主题
+
+`src/shared/themes.ts` 定义了 6 套按语义角色命名的配色（primary / onPrimary / secondary / surface / text / border / soft / track）。组件的 `themeRoles` 把颜色参数映射到角色，`applyTheme(componentId, values, themeId)` 按映射替换参数返回新值；面板的「套用配色主题」下拉调用它。单测强制**每个颜色参数都有 themeRoles** 且角色引用的参数存在，新增颜色参数漏映射会直接挂测试。
+
 ## 安全
 
 - **HTML 文本全量转义**：`escapeHtml` 覆盖 `& < > " '`；模板占位符值一律过一遍
@@ -132,6 +138,7 @@
 
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、唯一类名避让、`planVueInsertion` 合并逻辑、全组件三格式冒烟
+- `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
 
 CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `typecheck` → `build` → `test`。
 

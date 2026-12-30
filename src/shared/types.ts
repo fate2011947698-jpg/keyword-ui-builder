@@ -1,3 +1,5 @@
+import type { ThemeRole } from './themes.ts';
+
 export type ParamType = 'color' | 'text' | 'textarea' | 'number' | 'select' | 'toggle';
 
 export interface ParamOption {
@@ -32,6 +34,10 @@ export interface ComponentDef {
   id: string;
   /** 关键词显示名，如 '按钮' */
   name: string;
+  /** 面板里关键词网格的分组名，如 '基础与表单' */
+  group?: string;
+  /** 配色主题角色映射：颜色参数 key → 主题角色（套用配色主题时按此替换） */
+  themeRoles?: Record<string, ThemeRole>;
   /** 生成的类名，不含点，如 'kw-btn'；整页组装 / 插入避让时会被覆盖为唯一类名 */
   className: string;
   params: ParamDef[];

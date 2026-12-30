@@ -1,7 +1,8 @@
 import { components, getComponent } from '../shared/components.ts';
 import { generateCode } from '../shared/generator.ts';
 import { formatComponent, formatPage, generatePage, type FormattedOutput } from '../shared/formats.ts';
-import type { OutputFormat, PageLayout, ParamDef, ParamValues } from '../shared/types.ts';
+import { themes, applyTheme } from '../shared/themes.ts';
+import type { ComponentDef, OutputFormat, PageLayout, ParamDef, ParamValues } from '../shared/types.ts';
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -83,10 +84,15 @@ app.innerHTML = `
   <section id="pane-component">
     <div class="block">
       <div class="block-title">选一个关键词</div>
+      <input type="text" id="palette-search" class="palette-search" placeholder="搜索关键词…" spellcheck="false" />
       <div class="palette" id="palette"></div>
     </div>
     <div class="block">
       <div class="block-title">参数（CSS）</div>
+      <div class="actions param-actions">
+        <button class="btn" id="reset-params" title="恢复当前组件的默认参数">重置参数</button>
+        <select id="theme-select" title="给当前组件套用一套配色"></select>
+      </div>
       <div class="form" id="form"></div>
     </div>
     <div class="block">
@@ -164,7 +170,10 @@ const paneComponent = $<HTMLElement>('pane-component');
 const panePage = $<HTMLElement>('pane-page');
 
 const paletteEl = $('palette');
+const paletteSearchEl = $<HTMLInputElement>('palette-search');
 const formEl = $('form');
+const resetParamsBtn = $<HTMLButtonElement>('reset-params');
+const themeSelectEl = $<HTMLSelectElement>('theme-select');
 const previewEl = $('preview');
 const codeEl = $('code');
 const insertBtn = $<HTMLButtonElement>('insert');
@@ -181,24 +190,53 @@ const pageClearBtn = $<HTMLButtonElement>('page-clear');
 const formatPageSelect = $<HTMLSelectElement>('format-page');
 const pageLayoutSelect = $<HTMLSelectElement>('page-layout');
 
-// ---------- 关键词网格 ----------
+// ---------- 关键词网格（搜索 + 分组） ----------
+
+let searchQuery = '';
+
+function makeChip(c: ComponentDef): HTMLButtonElement {
+  const chip = document.createElement('button');
+  chip.className = 'chip' + (c.id === state.selectedId ? ' active' : '');
+  chip.textContent = c.name;
+  chip.title = `生成 .${c.className}`;
+  chip.addEventListener('click', () => {
+    if (state.selectedId === c.id) return;
+    state.selectedId = c.id;
+    save();
+    renderPalette();
+    renderForm();
+    refreshComponent();
+  });
+  return chip;
+}
 
 function renderPalette(): void {
   paletteEl.innerHTML = '';
+  const q = searchQuery.trim().toLowerCase();
+  const groups = new Map<string, ComponentDef[]>();
   for (const c of components) {
-    const chip = document.createElement('button');
-    chip.className = 'chip' + (c.id === state.selectedId ? ' active' : '');
-    chip.textContent = c.name;
-    chip.title = `生成 .${c.className}`;
-    chip.addEventListener('click', () => {
-      if (state.selectedId === c.id) return;
-      state.selectedId = c.id;
-      save();
-      renderPalette();
-      renderForm();
-      refreshComponent();
-    });
-    paletteEl.appendChild(chip);
+    if (q && !c.name.toLowerCase().includes(q) && !c.id.toLowerCase().includes(q)) continue;
+    const g = c.group ?? '其他';
+    const list = groups.get(g);
+    if (list) list.push(c);
+    else groups.set(g, [c]);
+  }
+  if (groups.size === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-hint';
+    empty.textContent = `没有匹配「${searchQuery.trim()}」的关键词`;
+    paletteEl.appendChild(empty);
+    return;
+  }
+  for (const [group, list] of groups) {
+    const title = document.createElement('div');
+    title.className = 'group-title';
+    title.textContent = group;
+    paletteEl.appendChild(title);
+    const grid = document.createElement('div');
+    grid.className = 'palette-grid';
+    for (const c of list) grid.appendChild(makeChip(c));
+    paletteEl.appendChild(grid);
   }
 }
 
@@ -326,6 +364,46 @@ function buildField(p: ParamDef, values: ParamValues): HTMLElement {
   row.append(label, control);
   return row;
 }
+
+// ---------- 重置参数 / 配色主题 ----------
+
+function populateThemeSelect(): void {
+  themeSelectEl.innerHTML = '';
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = '套用配色主题…';
+  themeSelectEl.appendChild(placeholder);
+  for (const t of themes) {
+    const o = document.createElement('option');
+    o.value = t.id;
+    o.textContent = t.name;
+    themeSelectEl.appendChild(o);
+  }
+  themeSelectEl.value = '';
+}
+
+paletteSearchEl.addEventListener('input', () => {
+  searchQuery = paletteSearchEl.value;
+  renderPalette();
+});
+
+resetParamsBtn.addEventListener('click', () => {
+  const comp = getComponent(state.selectedId)!;
+  state.values[comp.id] = { ...comp.defaults };
+  save();
+  renderForm();
+  refreshComponent();
+});
+
+themeSelectEl.addEventListener('change', () => {
+  const themeId = themeSelectEl.value;
+  if (!themeId) return;
+  state.values[state.selectedId] = applyTheme(state.selectedId, state.values[state.selectedId], themeId);
+  save();
+  renderForm();
+  refreshComponent();
+  themeSelectEl.value = '';
+});
 
 // ---------- 预览（Shadow DOM 隔离样式） ----------
 
@@ -590,6 +668,7 @@ pageClearBtn.addEventListener('click', () => {
 formatComponentSelect.value = state.format;
 formatPageSelect.value = state.format;
 pageLayoutSelect.value = state.pageLayout;
+populateThemeSelect();
 renderPalette();
 renderForm();
 updatePageBadge();

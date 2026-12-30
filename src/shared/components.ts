@@ -55,6 +55,8 @@ export const components: ComponentDef[] = [
     id: 'button',
     name: '按钮',
     className: 'kw-btn',
+    group: '基础与表单',
+    themeRoles: { bg: 'primary', color: 'onPrimary', gradFrom: 'primary', gradTo: 'secondary' },
     tailwindComplete: true,
     params: [
       { key: 'text', label: '文字', type: 'text' },
@@ -122,6 +124,8 @@ export const components: ComponentDef[] = [
     id: 'input',
     name: '输入框',
     className: 'kw-input',
+    group: '基础与表单',
+    themeRoles: { borderColor: 'border', focusColor: 'primary', bg: 'surface' },
     tailwindComplete: true,
     params: [
       { key: 'placeholder', label: '占位文字', type: 'text' },
@@ -166,6 +170,8 @@ export const components: ComponentDef[] = [
     id: 'select',
     name: '下拉框',
     className: 'kw-select',
+    group: '基础与表单',
+    themeRoles: { borderColor: 'border', bg: 'surface', focusColor: 'primary' },
     tailwindComplete: true,
     params: [
       { key: 'opt1', label: '选项一', type: 'text' },
@@ -216,6 +222,8 @@ export const components: ComponentDef[] = [
     id: 'checkbox',
     name: '复选框',
     className: 'kw-checkbox',
+    group: '基础与表单',
+    themeRoles: { color: 'text', accent: 'primary' },
     tailwindComplete: true,
     params: [
       { key: 'text', label: '文字', type: 'text' },
@@ -241,6 +249,8 @@ export const components: ComponentDef[] = [
     id: 'link',
     name: '链接',
     className: 'kw-link',
+    group: '基础与表单',
+    themeRoles: { color: 'primary' },
     tailwindComplete: true,
     params: [
       { key: 'text', label: '文字', type: 'text' },
@@ -277,6 +287,8 @@ export const components: ComponentDef[] = [
     id: 'card',
     name: '卡片',
     className: 'kw-card',
+    group: '基础与表单',
+    themeRoles: { bg: 'surface', gradFrom: 'surface', gradTo: 'soft' },
     tailwindComplete: true,
     // 子元素样式用 Tailwind 任意变体表达（对应 extraCss 里的 .kw-card h3 / .kw-card p）
     twExtra: [
@@ -350,6 +362,8 @@ export const components: ComponentDef[] = [
     id: 'badge',
     name: '标签',
     className: 'kw-badge',
+    group: '基础与表单',
+    themeRoles: { bg: 'primary', color: 'onPrimary', gradFrom: 'primary', gradTo: 'secondary' },
     params: [
       { key: 'text', label: '文字', type: 'text' },
       { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
@@ -393,6 +407,8 @@ export const components: ComponentDef[] = [
     id: 'heading',
     name: '标题',
     className: 'kw-heading',
+    group: '排版',
+    themeRoles: { color: 'text' },
     params: [
       { key: 'text', label: '文字', type: 'text' },
       { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 18, max: 56, step: 2 },
@@ -430,6 +446,8 @@ export const components: ComponentDef[] = [
     id: 'paragraph',
     name: '段落',
     className: 'kw-paragraph',
+    group: '排版',
+    themeRoles: { color: 'text' },
     params: [
       { key: 'text', label: '文字', type: 'textarea' },
       { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 22, step: 1 },
@@ -460,6 +478,8 @@ export const components: ComponentDef[] = [
     id: 'alert',
     name: '提示框',
     className: 'kw-alert',
+    group: '反馈与提示',
+    themeRoles: { bg: 'soft', color: 'text', accent: 'primary' },
     params: [
       { key: 'text', label: '提示文字', type: 'textarea' },
       { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
@@ -492,6 +512,8 @@ export const components: ComponentDef[] = [
     id: 'table',
     name: '表格',
     className: 'kw-table',
+    group: '展示',
+    themeRoles: { thBg: 'soft', thColor: 'text', borderColor: 'border', color: 'text' },
     tailwindComplete: true,
     params: [
       { key: 'h1', label: '表头一', type: 'text' },
@@ -582,6 +604,8 @@ export const components: ComponentDef[] = [
     id: 'navbar',
     name: '导航栏',
     className: 'kw-navbar',
+    group: '展示',
+    themeRoles: { bg: 'surface', color: 'text' },
     tailwindComplete: true,
     twExtra: [
       '[&>span:first-child]:text-[17px]',
@@ -659,6 +683,8 @@ export const components: ComponentDef[] = [
     id: 'switch',
     name: '开关',
     className: 'kw-switch',
+    group: '反馈与提示',
+    themeRoles: { onColor: 'primary', offColor: 'border', knobColor: 'onPrimary' },
     tailwindComplete: true,
     params: [
       { key: 'onColor', label: '开启颜色', type: 'color', cssProp: '--kw-on', tw: (v) => `checked:bg-[${v}]` },
@@ -721,6 +747,8 @@ export const components: ComponentDef[] = [
     id: 'range',
     name: '滑块',
     className: 'kw-range',
+    group: '反馈与提示',
+    themeRoles: { accent: 'primary' },
     params: [
       { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 120, max: 400, step: 10 },
       { key: 'accent', label: '主题色', type: 'color', cssProp: 'accent-color' },
@@ -735,6 +763,8 @@ export const components: ComponentDef[] = [
     id: 'progress',
     name: '进度条',
     className: 'kw-progress',
+    group: '反馈与提示',
+    themeRoles: { track: 'track', fillColor: 'primary' },
     tailwindComplete: true,
     params: [
       {
@@ -778,6 +808,8 @@ export const components: ComponentDef[] = [
     id: 'divider',
     name: '分割线',
     className: 'kw-divider',
+    group: '展示',
+    themeRoles: { color: 'border' },
     tailwindComplete: true,
     params: [
       { key: 'color', label: '颜色', type: 'color', cssProp: 'border-top-color' },
@@ -812,6 +844,8 @@ export const components: ComponentDef[] = [
     id: 'avatar',
     name: '头像',
     className: 'kw-avatar',
+    group: '展示',
+    themeRoles: { bg: 'primary', color: 'onPrimary' },
     tailwindComplete: true,
     params: [
       { key: 'text', label: '文字（1~2 字）', type: 'text' },
@@ -860,6 +894,8 @@ export const components: ComponentDef[] = [
     id: 'tooltip',
     name: '气泡提示',
     className: 'kw-tooltip',
+    group: '反馈与提示',
+    themeRoles: { bg: 'text', color: 'surface' },
     tailwindComplete: true,
     params: [
       { key: 'text', label: '显示文字', type: 'text' },
@@ -917,6 +953,7 @@ export const components: ComponentDef[] = [
     id: 'spacer',
     name: '间距',
     className: 'kw-spacer',
+    group: '排版',
     params: [
       { key: 'height', label: '高度', type: 'number', cssProp: 'height', unit: 'px', min: 4, max: 120, step: 4 },
     ],

@@ -146,3 +146,19 @@ test('过渡选「无」时省略 transition 声明', () => {
   const on = generateCode('button', { transition: 'all 0.2s ease' });
   assert.match(on.css, /transition: all 0\.2s ease;/);
 });
+
+test('表格用自定义属性注入表头/边框色，子元素规则齐全', () => {
+  const r = generateCode('table', { thBg: '#123456' });
+  assert.match(r.css, /--kw-th-bg: #123456;/);
+  assert.match(r.css, /\.kw-table th,/);
+  assert.match(r.css, /tr:last-child td \{/);
+  assert.match(r.html, /<th>名称<\/th>/);
+  assert.match(r.html, /<td>可点击的操作组件<\/td>/);
+});
+
+test('气泡提示用 data-tip + ::after 伪元素', () => {
+  const r = generateCode('tooltip', { tip: '提示"内容"' });
+  assert.match(r.css, /content: attr\(data-tip\);/);
+  assert.match(r.css, /:hover::after/);
+  assert.ok(r.html.includes('data-tip="提示&quot;内容&quot;"'));
+});

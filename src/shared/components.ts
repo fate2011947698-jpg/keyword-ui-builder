@@ -163,6 +163,117 @@ export const components: ComponentDef[] = [
 }`,
   },
   {
+    id: 'select',
+    name: '下拉框',
+    className: 'kw-select',
+    tailwindComplete: true,
+    params: [
+      { key: 'opt1', label: '选项一', type: 'text' },
+      { key: 'opt2', label: '选项二', type: 'text' },
+      { key: 'opt3', label: '选项三', type: 'text' },
+      { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 120, max: 400, step: 10 },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 28, step: 1 },
+      {
+        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        options: [
+          { label: '小', value: '6px 10px' },
+          { label: '中', value: '9px 14px' },
+          { label: '大', value: '12px 18px' },
+        ],
+      },
+      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 30, step: 1 },
+      { key: 'borderColor', label: '边框颜色', type: 'color', cssProp: 'border-color' },
+      { key: 'bg', label: '背景色', type: 'color', cssProp: 'background-color' },
+      {
+        key: 'focusColor', label: '聚焦边框色', type: 'color', cssProp: '--kw-focus',
+        tw: (v) => ['focus:outline-none', `focus:border-[${v}]`],
+      },
+    ],
+    defaults: {
+      opt1: '选项一',
+      opt2: '选项二',
+      opt3: '选项三',
+      width: 220,
+      fontSize: 14,
+      padding: '9px 14px',
+      radius: 8,
+      borderColor: '#c9ced6',
+      bg: '#ffffff',
+      focusColor: '#4f8cff',
+    },
+    html: `<select class="{{cls}}">
+  <option>{{opt1}}</option>
+  <option>{{opt2}}</option>
+  <option>{{opt3}}</option>
+</select>`,
+    baseCss: ['border: 1px solid;', 'box-sizing: border-box;'],
+    extraCss: `.{{cls}}:focus {
+  border-color: var(--kw-focus);
+  outline: none;
+}`,
+  },
+  {
+    id: 'checkbox',
+    name: '复选框',
+    className: 'kw-checkbox',
+    tailwindComplete: true,
+    params: [
+      { key: 'text', label: '文字', type: 'text' },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 20, step: 1 },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      { key: 'accent', label: '勾选颜色', type: 'color', cssProp: 'accent-color' },
+      { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 2, max: 20, step: 1 },
+    ],
+    defaults: {
+      text: '记住我',
+      fontSize: 14,
+      color: '#1f2329',
+      accent: '#4f8cff',
+      gap: 6,
+    },
+    html: `<label class="{{cls}}">
+  <input type="checkbox" />
+  <span>{{text}}</span>
+</label>`,
+    baseCss: ['display: inline-flex;', 'align-items: center;', 'cursor: pointer;', 'user-select: none;'],
+  },
+  {
+    id: 'link',
+    name: '链接',
+    className: 'kw-link',
+    tailwindComplete: true,
+    params: [
+      { key: 'text', label: '文字', type: 'text' },
+      { key: 'href', label: '链接地址', type: 'text' },
+      { key: 'color', label: '颜色', type: 'color', cssProp: 'color' },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 24, step: 1 },
+      {
+        key: 'weight', label: '字重', type: 'select', cssProp: 'font-weight',
+        options: [
+          { label: '常规', value: '400' },
+          { label: '加粗', value: '600' },
+        ],
+      },
+      {
+        key: 'underline', label: '始终下划线', type: 'toggle', cssProp: 'text-decoration', valueOn: 'underline',
+        tw: (v) => (v ? 'underline' : null),
+      },
+    ],
+    defaults: {
+      text: '了解更多',
+      href: '#',
+      color: '#4f8cff',
+      fontSize: 15,
+      weight: '400',
+      underline: false,
+    },
+    html: '<a class="{{cls}}" href="{{href}}">{{text}}</a>',
+    extraCss: `.{{cls}}:hover {
+  text-decoration: underline;
+}`,
+    twExtra: ['hover:underline'],
+  },
+  {
     id: 'card',
     name: '卡片',
     className: 'kw-card',
@@ -376,6 +487,96 @@ export const components: ComponentDef[] = [
     },
     html: '<div class="{{cls}}">{{text}}</div>',
     baseCss: ['border-left: 4px solid;', 'box-sizing: border-box;', 'font-size: 14px;', 'line-height: 1.6;'],
+  },
+  {
+    id: 'table',
+    name: '表格',
+    className: 'kw-table',
+    tailwindComplete: true,
+    params: [
+      { key: 'h1', label: '表头一', type: 'text' },
+      { key: 'h2', label: '表头二', type: 'text' },
+      { key: 'h3', label: '表头三', type: 'text' },
+      { key: 'r1c1', label: '第 1 行 · 第 1 列', type: 'text' },
+      { key: 'r1c2', label: '第 1 行 · 第 2 列', type: 'text' },
+      { key: 'r1c3', label: '第 1 行 · 第 3 列', type: 'text' },
+      { key: 'r2c1', label: '第 2 行 · 第 1 列', type: 'text' },
+      { key: 'r2c2', label: '第 2 行 · 第 2 列', type: 'text' },
+      { key: 'r2c3', label: '第 2 行 · 第 3 列', type: 'text' },
+      { key: 'thBg', label: '表头背景色', type: 'color', cssProp: '--kw-th-bg', tw: (v) => `[&_th]:bg-[${v}]` },
+      { key: 'thColor', label: '表头文字色', type: 'color', cssProp: '--kw-th-color', tw: (v) => `[&_th]:text-[${v}]` },
+      {
+        key: 'borderColor', label: '边框颜色', type: 'color', cssProp: '--kw-border',
+        tw: (v) => [`[&_th]:border-[${v}]`, `[&_td]:border-[${v}]`],
+      },
+      { key: 'color', label: '文字颜色', type: 'color', cssProp: 'color' },
+      { key: 'fontSize', label: '字号', type: 'number', cssProp: 'font-size', unit: 'px', min: 12, max: 20, step: 1 },
+      { key: 'width', label: '宽度', type: 'number', cssProp: 'width', unit: 'px', min: 240, max: 720, step: 20 },
+      { key: 'radius', label: '圆角', type: 'number', cssProp: 'border-radius', unit: 'px', min: 0, max: 20, step: 1 },
+    ],
+    defaults: {
+      h1: '名称',
+      h2: '类型',
+      h3: '说明',
+      r1c1: '按钮',
+      r1c2: '基础',
+      r1c3: '可点击的操作组件',
+      r2c1: '卡片',
+      r2c2: '容器',
+      r2c3: '带标题和正文的内容块',
+      thBg: '#eef2f7',
+      thColor: '#1f2329',
+      borderColor: '#e5e8ee',
+      color: '#333333',
+      fontSize: 14,
+      width: 360,
+      radius: 8,
+    },
+    html: `<table class="{{cls}}">
+  <thead>
+    <tr>
+      <th>{{h1}}</th>
+      <th>{{h2}}</th>
+      <th>{{h3}}</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>{{r1c1}}</td>
+      <td>{{r1c2}}</td>
+      <td>{{r1c3}}</td>
+    </tr>
+    <tr>
+      <td>{{r2c1}}</td>
+      <td>{{r2c2}}</td>
+      <td>{{r2c3}}</td>
+    </tr>
+  </tbody>
+</table>`,
+    baseCss: ['border-collapse: separate;', 'border-spacing: 0;', 'overflow: hidden;', 'box-sizing: border-box;'],
+    extraCss: `.{{cls}} th,
+.{{cls}} td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--kw-border);
+}
+
+.{{cls}} th {
+  background-color: var(--kw-th-bg);
+  color: var(--kw-th-color);
+}
+
+.{{cls}} tr:last-child td {
+  border-bottom: none;
+}`,
+    twExtra: [
+      '[&_th]:text-left',
+      '[&_th]:p-[10px_14px]',
+      '[&_th]:border-b',
+      '[&_td]:p-[10px_14px]',
+      '[&_td]:border-b',
+      '[&_tr:last-child_td]:border-b-0',
+    ],
   },
   {
     id: 'navbar',
@@ -653,6 +854,63 @@ export const components: ComponentDef[] = [
       'border-radius: var(--kw-radius);',
       'font-weight: 600;',
       'user-select: none;',
+    ],
+  },
+  {
+    id: 'tooltip',
+    name: '气泡提示',
+    className: 'kw-tooltip',
+    tailwindComplete: true,
+    params: [
+      { key: 'text', label: '显示文字', type: 'text' },
+      { key: 'tip', label: '气泡内容', type: 'text' },
+      { key: 'bg', label: '气泡背景色', type: 'color', cssProp: '--kw-tip-bg', tw: (v) => `after:bg-[${v}]` },
+      { key: 'color', label: '气泡文字色', type: 'color', cssProp: '--kw-tip-color', tw: (v) => `after:text-[${v}]` },
+      { key: 'radius', label: '气泡圆角', type: 'number', cssProp: '--kw-tip-radius', unit: 'px', min: 0, max: 16, step: 1, tw: (v) => `after:rounded-[${v}px]` },
+    ],
+    defaults: {
+      text: '悬停查看提示',
+      tip: '这是一条气泡提示',
+      bg: '#1f2329',
+      color: '#ffffff',
+      radius: 6,
+    },
+    html: '<span class="{{cls}}" data-tip="{{tip}}">{{text}}</span>',
+    baseCss: ['position: relative;', 'display: inline-block;', 'cursor: help;'],
+    extraCss: `.{{cls}}::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: var(--kw-tip-radius);
+  background-color: var(--kw-tip-bg);
+  color: var(--kw-tip-color);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.{{cls}}:hover::after {
+  opacity: 1;
+}`,
+    twExtra: [
+      'after:content-[attr(data-tip)]',
+      'after:absolute',
+      'after:left-1/2',
+      'after:bottom-[calc(100%+8px)]',
+      'after:-translate-x-1/2',
+      'after:whitespace-nowrap',
+      'after:px-[10px]',
+      'after:py-[6px]',
+      'after:text-xs',
+      'after:opacity-0',
+      'after:pointer-events-none',
+      'after:transition-opacity',
+      'hover:after:opacity-100',
     ],
   },
   {

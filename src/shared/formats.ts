@@ -121,6 +121,16 @@ function twUtility(prop: string, value: string): string | null {
     case 'border-top-style':
       // Tailwind Preflight 已把全局 border-style 设为 solid，不用输出
       return v === 'solid' ? null : `[border-top-style:${twValue(v)}]`;
+    case 'text-decoration': {
+      const map: Record<string, string> = { underline: 'underline', none: 'no-underline', 'line-through': 'line-through' };
+      return map[v] ?? `[text-decoration:${twValue(v)}]`;
+    }
+    case 'gap':
+      return `gap-[${twValue(v)}]`;
+    case 'border-collapse':
+      return v === 'separate' ? 'border-separate' : v === 'collapse' ? 'border-collapse' : `[border-collapse:${twValue(v)}]`;
+    case 'border-spacing':
+      return v === '0' ? 'border-spacing-0' : `border-spacing-[${twValue(v)}]`;
     case 'text-align':
       if (v === 'left' || v === 'center' || v === 'right') return `text-${v}`;
       return `[text-align:${twValue(v)}]`;

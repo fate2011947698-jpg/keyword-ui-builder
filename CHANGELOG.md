@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.4.0 — 2026-12-30
+
+- 新增 5 个关键词组件（共 19 个）：
+  - 下拉框：原生 `<select>`，三个选项文字可改，聚焦边框色
+  - 复选框：`label + input`，`accent-color` 勾选色、间距
+  - 链接：href / 颜色 / 字号 / 字重、悬停下划线（可勾选始终下划线）
+  - 表格：3 列 ×（表头 + 2 行数据），表头背景/文字色、边框色、圆角、宽度
+  - 气泡提示：`data-tip` + `::after` 伪元素，悬停显示气泡
+- 全部组件原生 / Tailwind / Vue 三格式；Tailwind 用 `[&_th]:…`、`after:…` 等任意变体表达
+- `twUtility` 补 text-decoration / gap / border-collapse / border-spacing 映射
+- 单测 53 → 60
+
 ## 0.3.0 — 2026-12-30
 
 - 补全全部组件的 Tailwind 支持（14/14）：

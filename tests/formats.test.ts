@@ -202,6 +202,86 @@ test('Tailwind：导航栏用子元素任意变体', () => {
   assert.ok(!out.code.includes('精简'));
 });
 
+const classList = (code: string): string[] => {
+  const m = /class="([^"]*)"/.exec(code);
+  return m ? m[1].split(' ') : [];
+};
+
+test('Tailwind：下拉框', () => {
+  const out = formatComponent('select', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /border border-solid/);
+  assert.match(out.code, /border-\[#c9ced6\]/);
+  assert.match(out.code, /w-\[220px\]/);
+  assert.match(out.code, /text-sm/);
+  assert.match(out.code, /rounded-lg/);
+  assert.match(out.code, /focus:outline-none/);
+  assert.match(out.code, /focus:border-\[#4f8cff\]/);
+  assert.match(out.code, /<option>选项一<\/option>/);
+});
+
+test('Tailwind：复选框', () => {
+  const out = formatComponent('checkbox', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /inline-flex items-center cursor-pointer select-none/);
+  assert.match(out.code, /text-sm/);
+  assert.match(out.code, /text-\[#1f2329\]/);
+  assert.match(out.code, /accent-\[#4f8cff\]/);
+  assert.match(out.code, /gap-\[6px\]/);
+});
+
+test('Tailwind：链接（hover 下划线 + 始终下划线开关）', () => {
+  const out = formatComponent('link', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /text-\[#4f8cff\]/);
+  assert.match(out.code, /text-\[15px\]/);
+  assert.match(out.code, /font-normal/);
+  assert.ok(classList(out.code).includes('hover:underline'));
+  assert.match(out.code, /href="#"/);
+  assert.ok(!classList(out.code).includes('underline'), '默认不应输出 underline');
+  const under = formatComponent('link', { underline: true }, 'tailwind');
+  assert.ok(classList(under.code).includes('underline'));
+});
+
+test('Tailwind：表格用子元素任意变体', () => {
+  const out = formatComponent('table', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.match(out.code, /border-separate/);
+  assert.match(out.code, /border-spacing-0/);
+  assert.match(out.code, /overflow-hidden/);
+  assert.match(out.code, /box-border/);
+  assert.match(out.code, /w-\[360px\]/);
+  assert.match(out.code, /rounded-lg/);
+  assert.match(out.code, /text-sm/);
+  assert.match(out.code, /text-\[#333333\]/);
+  assert.match(out.code, /\[&_th\]:bg-\[#eef2f7\]/);
+  assert.match(out.code, /\[&_th\]:text-\[#1f2329\]/);
+  assert.match(out.code, /\[&_th\]:border-\[#e5e8ee\]/);
+  assert.match(out.code, /\[&_td\]:border-\[#e5e8ee\]/);
+  assert.match(out.code, /\[&_th\]:p-\[10px_14px\]/);
+  assert.match(out.code, /\[&_tr:last-child_td\]:border-b-0/);
+  assert.match(out.code, /<th>名称<\/th>/);
+  assert.ok(!out.code.includes('var('), '不能输出引用未定义变量的类');
+});
+
+test('Tailwind：气泡提示用 after 变体', () => {
+  const out = formatComponent('tooltip', undefined, 'tailwind');
+  assert.equal(out.error, undefined);
+  assert.ok(classList(out.code).includes('relative'));
+  assert.ok(classList(out.code).includes('inline-block'));
+  assert.match(out.code, /cursor-\[help\]/);
+  assert.match(out.code, /after:content-\[attr\(data-tip\)\]/);
+  assert.match(out.code, /after:bg-\[#1f2329\]/);
+  assert.match(out.code, /after:text-\[#ffffff\]/);
+  assert.match(out.code, /after:rounded-\[6px\]/);
+  assert.match(out.code, /after:bottom-\[calc\(100%\+8px\)\]/);
+  assert.match(out.code, /hover:after:opacity-100/);
+  assert.match(out.code, /data-tip="这是一条气泡提示"/);
+  const custom = formatComponent('tooltip', { tip: '<b>', radius: 10 }, 'tailwind');
+  assert.match(custom.code, /after:rounded-\[10px\]/);
+  assert.ok(custom.code.includes('data-tip="&lt;b&gt;"'), 'tip 参数必须转义');
+});
+
 test('Vue：生成 SFC', () => {
   const out = formatComponent('button', undefined, 'vue');
   assert.ok(out.code.startsWith('<template>'));

@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.3.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.3.0-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.4.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.4.0-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -14,12 +14,12 @@
 
 ## ✨ 功能特性
 
-- **14 个内置关键词组件**：按钮、输入框、卡片、标签、标题、段落、提示框、导航栏、开关、滑块、进度条、分割线、头像、间距
+- **19 个内置关键词组件**：按钮、输入框、下拉框、复选框、链接、卡片、标签、标题、段落、提示框、表格、导航栏、开关、滑块、进度条、分割线、头像、气泡提示、间距
 - **参数表单 + 实时预览**：颜色取色器、滑块、下拉、开关，参数一改预览立刻变（Shadow DOM 隔离样式）
 - **三种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件
 - **页面清单**：把调好的组件「加入清单」，↑↓ 排序、✕ 移除，三种页面布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- **零运行时依赖**，产物小；53 个单测 + GitHub Actions CI
+- **零运行时依赖**，产物小；60 个单测 + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -38,7 +38,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.3.0.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.4.0.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -73,14 +73,14 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - Tailwind 输出：**14 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
 
-## 🧩 内置关键词（14 个）
+## 🧩 内置关键词（19 个）
 
 | 类别 | 组件 |
 | --- | --- |
-| 基础 | 按钮、输入框、卡片、标签 |
+| 基础与表单 | 按钮、输入框、下拉框、复选框、链接、卡片、标签 |
 | 排版 | 标题、段落、间距 |
-| 反馈 | 提示框、进度条、开关、滑块 |
-| 其他 | 导航栏、分割线、头像 |
+| 反馈与提示 | 提示框、进度条、开关、滑块、气泡提示 |
+| 展示 | 表格、导航栏、分割线、头像 |
 
 样式能力：悬停变亮/上浮、过渡动画、聚焦边框、渐变背景、阴影/边框开关等。
 
@@ -109,7 +109,7 @@ src/shared/formats.ts     Tailwind / Vue / 整页组装 / 避让 / .vue 并入 �
 src/webview/main.ts       面板端：标签页、关键词网格、表单、Shadow DOM 预览、页面清单
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器与格式化单测（53 个）
+tests/                    生成器与格式化单测（60 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南

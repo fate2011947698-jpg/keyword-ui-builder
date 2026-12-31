@@ -342,3 +342,32 @@ input[type='checkbox'] {
   opacity: 0.3;
   cursor: default;
 }
+
+/* ---------- 联动编辑条 ---------- */
+
+.linked-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--vscode-focusBorder, #007fd4);
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.12));
+  font-size: 12px;
+}
+
+.linked-bar[hidden] {
+  display: none;
+}
+
+.linked-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-mini {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 11px;
+}

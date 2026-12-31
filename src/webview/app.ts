@@ -3,6 +3,7 @@ import { generateCode } from '../shared/generator.ts';
 import { formatComponent, formatPage, generatePage, type FormattedOutput } from '../shared/formats.ts';
 import { themes, applyTheme } from '../shared/themes.ts';
 import type { ComponentDef, OutputFormat, PageLayout, ParamDef, ParamValues } from '../shared/types.ts';
+import type { LinkedMeta } from '../shared/linked.ts';
 
 interface VsCodeApi {
   postMessage(msg: unknown): void;
@@ -17,6 +18,11 @@ interface PageEntry {
   children: PageEntry[];
 }
 
+interface LinkedInfo {
+  sid: string;
+  kind: 'component' | 'page';
+}
+
 interface PanelState {
   tab: 'component' | 'page';
   selectedId: string;
@@ -26,6 +32,8 @@ interface PanelState {
   values: Record<string, ParamValues>;
   /** 页面清单：定格的组件 + 参数快照 */
   page: PageEntry[];
+  /** 正在联动编辑的块（来自「编辑光标处的块」命令） */
+  linked: LinkedInfo | null;
 }
 
 /**
@@ -78,7 +86,12 @@ export function initApp(): void {
     const tab: 'component' | 'page' = saved?.tab === 'page' ? 'page' : 'component';
     const pageLayout: PageLayout =
       saved?.pageLayout === 'column' || saved?.pageLayout === 'row' ? saved.pageLayout : 'stack';
-    return { tab, selectedId, format, pageLayout, values, page };
+    let linked: LinkedInfo | null = null;
+    const l = saved?.linked as Partial<LinkedInfo> | null | undefined;
+    if (l && typeof l.sid === 'string' && (l.kind === 'component' || l.kind === 'page')) {
+      linked = { sid: l.sid, kind: l.kind };
+    }
+    return { tab, selectedId, format, pageLayout, values, page, linked };
   }
 
   const state = loadState();
@@ -91,6 +104,13 @@ export function initApp(): void {
 
   const app = document.getElementById('app')!;
   app.innerHTML = `
+  <div class="linked-bar" id="linked-bar" hidden>
+    <span id="linked-text"></span>
+    <span class="linked-actions">
+      <button class="btn btn-mini" id="linked-update">更新到编辑器</button>
+      <button class="btn btn-mini" id="linked-unlink">断开</button>
+    </span>
+  </div>
   <nav class="tabs">
     <button class="tab" id="tab-component">组件</button>
     <button class="tab" id="tab-page">页面清单 <span class="badge zero" id="page-count">0</span></button>
@@ -204,6 +224,10 @@ export function initApp(): void {
   const pageClearBtn = $<HTMLButtonElement>('page-clear');
   const formatPageSelect = $<HTMLSelectElement>('format-page');
   const pageLayoutSelect = $<HTMLSelectElement>('page-layout');
+  const linkedBarEl = $('linked-bar');
+  const linkedTextEl = $('linked-text');
+  const linkedUpdateBtn = $<HTMLButtonElement>('linked-update');
+  const linkedUnlinkBtn = $<HTMLButtonElement>('linked-unlink');
 
   // ---------- 关键词网格（搜索 + 分组） ----------
 
@@ -217,10 +241,13 @@ export function initApp(): void {
     chip.addEventListener('click', () => {
       if (state.selectedId === c.id) return;
       state.selectedId = c.id;
+      // 联动编辑单个组件时切换关键词 = 退出联动（避免把别的组件写回原块）
+      if (state.linked && state.linked.kind === 'component') state.linked = null;
       save();
       renderPalette();
       renderForm();
       refreshComponent();
+      updateLinkedBar();
     });
     return chip;
   }
@@ -737,6 +764,94 @@ export function initApp(): void {
     renderPage();
   });
 
+  // ---------- 联动编辑（双向绑定） ----------
+
+  function updateLinkedBar(): void {
+    if (!state.linked) {
+      linkedBarEl.hidden = true;
+      return;
+    }
+    linkedBarEl.hidden = false;
+    if (state.linked.kind === 'component') {
+      const def = getComponent(state.selectedId);
+      linkedTextEl.textContent = `🔗 联动编辑中：${def?.name ?? state.selectedId}`;
+    } else {
+      linkedTextEl.textContent = '🔗 联动编辑中：整页';
+    }
+  }
+
+  function loadLinkedBlock(meta: LinkedMeta): void {
+    if (meta.kind === 'component' && meta.componentId) {
+      const def = getComponent(meta.componentId);
+      if (!def) return;
+      state.selectedId = meta.componentId;
+      const merged: ParamValues = { ...def.defaults };
+      for (const [k, v] of Object.entries(meta.values ?? {})) merged[k] = v;
+      state.values[meta.componentId] = merged;
+      state.format = meta.format;
+      state.linked = { sid: meta.sid, kind: 'component' };
+      searchQuery = '';
+      paletteSearchEl.value = '';
+      formatComponentSelect.value = state.format;
+      formatPageSelect.value = state.format;
+      renderPalette();
+      renderForm();
+      updateLinkedBar();
+      switchTab('component');
+    } else if (meta.kind === 'page' && Array.isArray(meta.items)) {
+      state.page = normalizePage(meta.items);
+      state.format = meta.format;
+      state.pageLayout = meta.layout ?? 'stack';
+      state.linked = { sid: meta.sid, kind: 'page' };
+      formatComponentSelect.value = state.format;
+      formatPageSelect.value = state.format;
+      pageLayoutSelect.value = state.pageLayout;
+      updateLinkedBar();
+      switchTab('page');
+    }
+  }
+
+  window.addEventListener('message', (e: MessageEvent) => {
+    const data = e.data as { type?: string; meta?: LinkedMeta; ok?: boolean; error?: string } | null;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'loadBlock' && data.meta) {
+      loadLinkedBlock(data.meta);
+    } else if (data.type === 'blockUpdated') {
+      if (!state.linked) return;
+      if (data.ok) {
+        linkedTextEl.textContent = '已更新到编辑器 ✓';
+        setTimeout(updateLinkedBar, 1200);
+      } else {
+        linkedTextEl.textContent = `更新失败：${data.error ?? '未知错误'}`;
+      }
+    }
+  });
+
+  linkedUpdateBtn.addEventListener('click', () => {
+    if (!state.linked) return;
+    if (state.linked.kind === 'component') {
+      vscode.postMessage({
+        type: 'updateBlock',
+        componentId: state.selectedId,
+        values: state.values[state.selectedId],
+        format: state.format,
+      });
+    } else {
+      vscode.postMessage({
+        type: 'updateBlock',
+        items: state.page,
+        format: state.format,
+        layout: state.pageLayout,
+      });
+    }
+  });
+
+  linkedUnlinkBtn.addEventListener('click', () => {
+    state.linked = null;
+    save();
+    updateLinkedBar();
+  });
+
   // ---------- 启动 ----------
 
   formatComponentSelect.value = state.format;
@@ -747,4 +862,7 @@ export function initApp(): void {
   renderForm();
   updatePageBadge();
   switchTab(state.tab);
+  updateLinkedBar();
+  // 通知扩展端：面板已就绪（扩展端据此补发排队的 loadBlock）
+  vscode.postMessage({ type: 'ready' });
 }

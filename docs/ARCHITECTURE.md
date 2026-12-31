@@ -29,7 +29,8 @@
         ├─ types.ts       类型定义
         ├─ components.ts  组件注册表（数据为主 + 参数级 tw 映射）
         ├─ generator.ts   原生生成：参数 → HTML / CSS / 整页预览
-        └─ formats.ts     Tailwind 转换、Vue SFC、整页组装、避让、.vue 并入计划
+        ├─ formats.ts     Tailwind 转换、Vue SFC、整页组装、避让、.vue 并入计划
+        └─ linked.ts      联动块：标记编解码、composeBlock / parseBlocks / regenerateBlock
 ```
 
 **为什么预览和插入不会「预览好看、插进去不一样」**：面板端（webview.js）和扩展端（extension.cjs）由 esbuild 分别打包，但引用的是同一份 `src/shared` 代码。面板展示的代码和点击按钮后真正插入的代码走的是同一条生成管线。
@@ -127,6 +128,23 @@
 
 `src/shared/themes.ts` 定义了 6 套按语义角色命名的配色（primary / onPrimary / secondary / surface / text / border / soft / track）。组件的 `themeRoles` 把颜色参数映射到角色，`applyTheme(componentId, values, themeId)` 按映射替换参数返回新值；面板的「套用配色主题」下拉调用它。单测强制**每个颜色参数都有 themeRoles** 且角色引用的参数存在，新增颜色参数漏映射会直接挂测试。
 
+## 联动块（双向绑定）
+
+插入到编辑器的块默认带一对注释标记：
+
+- HTML 块：`<!-- kw-ui:begin <base64url(JSON 元数据)> -->` … `<!-- kw-ui:end -->`
+- CSS 块（.css 等编辑器里只插规则时）：`/* kw-ui:begin … */` … `/* kw-ui:end */`
+
+元数据 `LinkedMeta` 包含 sid（块短 id）、kind（component / page）、format、cssOnly，以及 componentId+values 或整页 items+layout——**文件本身是唯一事实来源**，不依赖扩展进程内存，跨会话也能找回。
+
+- `composeBlock(spec, existingText)`：插入时生成整块（标记 + 内容），类名避让基于插入前的文档文本
+- `parseBlocks(text)` / `findBlockAt(blocks, offset)`：扫描文档里的合法块（解码失败 / 组件已不存在 / 空页面的块会被忽略），供命令定位光标所在块
+- `regenerateBlock(meta, existingText)`：按新 meta 重新生成整块；更新时 existingText 是**去掉旧块之后**的文档文本——整块（含类名）重新生成，自洽且不与块外内容冲突，sid 保持不变
+- 命令 `keywordUi.editBlock`（命令面板 / 编辑器右键菜单）→ postMessage `{type:"loadBlock", meta}` → 面板进入联动状态（`state.linked`），加载组件参数或整页清单树
+- 面板点「更新到编辑器」→ postMessage `{type:"updateBlock"}` → 扩展端按 `linkedSid` 找回块 → `WorkspaceEdit.replace(块范围)` 一次替换（可撤销）→ 回执 `{type:"blockUpdated", ok}`
+- 面板 → 扩展的 `ready` 握手：面板首次打开时由扩展端补发排队的 loadBlock
+- 范围限制：`.vue` 文档并入模式与无编辑器新建的预览文档不产生标记（仍是一次性快照）
+
 ## 安全
 
 - **HTML 文本全量转义**：`escapeHtml` 覆盖 `& < > " '`；模板占位符值一律过一遍
@@ -141,6 +159,7 @@
 
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、全组件三格式冒烟
+- `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
 - `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、postMessage 协议、状态持久化与恢复
 

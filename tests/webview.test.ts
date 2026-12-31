@@ -11,6 +11,7 @@ interface VsCodeApiLike {
 
 interface TestGlobals {
   document: Document;
+  window: Window;
   acquireVsCodeApi: () => VsCodeApiLike;
 }
 
@@ -19,6 +20,7 @@ function setup(savedState?: unknown) {
   const dom = new JSDOM('<!DOCTYPE html><html><body><div id="app"></div></body></html>');
   const globals = globalThis as unknown as TestGlobals;
   globals.document = dom.window.document as unknown as Document;
+  globals.window = dom.window as unknown as Window;
 
   const posted: unknown[] = [];
   let stored: unknown = savedState;
@@ -200,20 +202,23 @@ test('页面清单：加入 / 排序 / 移除 / 两次确认清空', async () =>
 
 test('插入 / 复制 / 整页插入的 postMessage 内容正确', () => {
   const t = setup();
+  assert.equal((t.posted[0] as { type: string }).type, 'ready', '启动后先发 ready 握手');
+  const msgs = () => t.posted.filter((m) => (m as { type?: string }).type !== 'ready');
+
   t.$<HTMLButtonElement>('#insert').click();
-  assert.equal((t.posted[0] as { type: string }).type, 'insertCode');
-  assert.equal((t.posted[0] as { componentId: string }).componentId, 'button');
+  assert.equal((msgs()[0] as { type: string }).type, 'insertCode');
+  assert.equal((msgs()[0] as { componentId: string }).componentId, 'button');
 
   t.$<HTMLButtonElement>('#copy').click();
-  assert.equal((t.posted[1] as { type: string }).type, 'copyCode');
-  assert.ok((t.posted[1] as { text: string }).text.includes('.kw-btn {'));
-  assert.ok((t.posted[1] as { text: string }).text.includes('<button'));
+  assert.equal((msgs()[1] as { type: string }).type, 'copyCode');
+  assert.ok((msgs()[1] as { text: string }).text.includes('.kw-btn {'));
+  assert.ok((msgs()[1] as { text: string }).text.includes('<button'));
 
   t.$<HTMLButtonElement>('#add-page').click();
   t.$<HTMLButtonElement>('#tab-page').click();
   t.setSelect(t.$<HTMLSelectElement>('#format-page'), 'tailwind');
   t.$<HTMLButtonElement>('#page-insert').click();
-  const msg = t.posted[2] as { type: string; items: unknown[]; format: string; layout: string };
+  const msg = msgs()[2] as { type: string; items: unknown[]; format: string; layout: string };
   assert.equal(msg.type, 'insertPage');
   assert.equal(msg.items.length, 1);
   assert.equal(msg.format, 'tailwind');
@@ -304,4 +309,102 @@ test('页面清单：容器嵌套（缩进 / 取消缩进 / 嵌套生成）', as
   pageState = t.getStored()?.page as { children: unknown[] }[];
   assert.equal(pageState.length, 1, '行连同子元素被移除，只剩顶层的一个按钮');
   assert.equal(badge(), '1');
+});
+
+test('联动编辑：loadBlock 回填组件，更新发消息，回执提示，断开', async () => {
+  const t = setup();
+  const meta = {
+    v: 1,
+    sid: 'abc12345',
+    kind: 'component',
+    format: 'html',
+    componentId: 'button',
+    values: { text: '旧文字', bg: '#ff0000' },
+  };
+  t.dom.window.dispatchEvent(new t.dom.window.MessageEvent('message', { data: { type: 'loadBlock', meta } }));
+
+  assert.equal(t.$<HTMLElement>('#linked-bar').hidden, false);
+  assert.ok(t.$('#linked-text').textContent?.includes('按钮'));
+  assert.equal(t.getStored()?.selectedId, 'button');
+  assert.match(t.$('#code').textContent ?? '', /旧文字/);
+  assert.match(t.$('#code').textContent ?? '', /#ff0000/);
+  // 表单同步回填（未传的参数用默认值补齐）
+  assert.equal((t.field('文字').querySelector('input') as HTMLInputElement).value, '旧文字');
+
+  // 改参数 → 点「更新到编辑器」
+  t.setFieldText('文字', '新文字');
+  await t.sleep(130);
+  t.$<HTMLButtonElement>('#linked-update').click();
+  const last = t.posted[t.posted.length - 1] as {
+    type: string;
+    componentId: string;
+    values: Record<string, unknown>;
+    format: string;
+  };
+  assert.equal(last.type, 'updateBlock');
+  assert.equal(last.componentId, 'button');
+  assert.equal(last.values.text, '新文字');
+  assert.equal(last.format, 'html');
+
+  // 扩展端回执
+  t.dom.window.dispatchEvent(new t.dom.window.MessageEvent('message', { data: { type: 'blockUpdated', ok: true } }));
+  assert.ok(t.$('#linked-text').textContent?.includes('已更新'));
+  t.dom.window.dispatchEvent(
+    new t.dom.window.MessageEvent('message', { data: { type: 'blockUpdated', ok: false, error: '块已被修改或删除' } }),
+  );
+  assert.ok(t.$('#linked-text').textContent?.includes('更新失败'));
+
+  // 断开
+  t.$<HTMLButtonElement>('#linked-unlink').click();
+  assert.equal(t.$<HTMLElement>('#linked-bar').hidden, true);
+  assert.equal(t.getStored()?.linked, null);
+});
+
+test('联动编辑：整页块加载与更新；组件联动时切关键词自动断开', () => {
+  const t = setup();
+  const pageMeta = {
+    v: 1,
+    sid: 'page0001',
+    kind: 'page',
+    format: 'tailwind',
+    layout: 'row',
+    items: [{ componentId: 'row', values: {}, children: [{ componentId: 'button', values: { text: '进入' } }] }],
+  };
+  t.dom.window.dispatchEvent(new t.dom.window.MessageEvent('message', { data: { type: 'loadBlock', meta: pageMeta } }));
+
+  assert.equal(t.getStored()?.tab, 'page');
+  assert.equal(t.getStored()?.pageLayout, 'row');
+  assert.equal(t.$<HTMLSelectElement>('#format-page').value, 'tailwind');
+  assert.equal(t.doc.querySelectorAll('.page-row').length, 2, '容器 + 嵌套子元素两行');
+  assert.ok(t.$('#linked-text').textContent?.includes('整页'));
+  assert.match(t.$('#page-code').textContent ?? '', /flex-row/);
+  assert.match(t.$('#page-code').textContent ?? '', /进入/);
+
+  t.$<HTMLButtonElement>('#linked-update').click();
+  const last = t.posted[t.posted.length - 1] as {
+    type: string;
+    items: unknown[];
+    format: string;
+    layout: string;
+  };
+  assert.equal(last.type, 'updateBlock');
+  assert.equal(last.items.length, 1);
+  assert.equal(last.format, 'tailwind');
+  assert.equal(last.layout, 'row');
+
+  // 组件联动时切换关键词 → 自动断开联动
+  const compMeta = {
+    v: 1,
+    sid: 'c2',
+    kind: 'component',
+    format: 'html',
+    componentId: 'button',
+    values: {},
+  };
+  t.dom.window.dispatchEvent(new t.dom.window.MessageEvent('message', { data: { type: 'loadBlock', meta: compMeta } }));
+  assert.equal(t.$<HTMLElement>('#linked-bar').hidden, false);
+  assert.equal(t.getStored()?.tab, 'component');
+  t.clickChip('卡片');
+  assert.equal(t.$<HTMLElement>('#linked-bar').hidden, true);
+  assert.equal(t.getStored()?.linked ?? null, null);
 });

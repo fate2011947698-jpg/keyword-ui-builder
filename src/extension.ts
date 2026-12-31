@@ -9,7 +9,6 @@ import {
   pickUniqueClassName,
   planVueInsertion,
   sanitizePageItems,
-  TAILWIND_CDN,
 } from './shared/formats.ts';
 import {
   composeBlock,
@@ -23,6 +22,8 @@ import type { OutputFormat, PageLayout, ParamValues } from './shared/types.ts';
 
 export function activate(context: vscode.ExtensionContext): void {
   const provider = new PanelProvider(context.extensionUri);
+  // 激活时已有编辑器打开的话先记下来：onDidChangeActiveTextEditor 只在激活之后才会触发
+  if (vscode.window.activeTextEditor) provider.lastEditor = vscode.window.activeTextEditor;
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('keywordUi.panel', provider, {
@@ -86,6 +87,9 @@ class PanelProvider implements vscode.WebviewViewProvider {
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     this.view = webviewView;
+    if (!this.lastEditor && vscode.window.activeTextEditor) {
+      this.lastEditor = vscode.window.activeTextEditor;
+    }
     const webview = webviewView.webview;
     webview.options = {
       enableScripts: true,
@@ -206,6 +210,8 @@ class PanelProvider implements vscode.WebviewViewProvider {
   /** 取当前应插入的编辑器：面板持有焦点时 activeTextEditor 可能为空，退回上一次活跃的编辑器 */
   private pickEditor(): vscode.TextEditor | undefined {
     let editor = vscode.window.activeTextEditor ?? this.lastEditor;
+    // 最后兜底：当前可见的文本编辑器（首次激活且面板抢走焦点时 lastEditor 可能是空的）
+    if (!editor) editor = vscode.window.visibleTextEditors.find((e) => !e.document.isClosed);
     if (editor?.document.isClosed) editor = undefined;
     return editor;
   }
@@ -213,21 +219,6 @@ class PanelProvider implements vscode.WebviewViewProvider {
   private async openUntitled(language: string, content: string): Promise<void> {
     const doc = await vscode.workspace.openTextDocument({ language, content });
     await vscode.window.showTextDocument(doc);
-  }
-
-  private tailwindPreviewDoc(inner: string, name: string): string {
-    return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>关键词 UI · ${name}（Tailwind）</title>
-  <script src="${TAILWIND_CDN}"></script>
-</head>
-<body class="min-h-screen flex items-center justify-center bg-[#f5f6f8] p-6">
-${inner}
-</body>
-</html>`;
   }
 
   private async insertCode(
@@ -244,29 +235,6 @@ ${inner}
     const editor = this.pickEditor();
     const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
-    // 没有可插入的编辑器 → 新建未命名预览文档（一次性快照，不带联动标记）
-    if (!editor) {
-      if (format === 'tailwind') {
-        const out = formatComponent(componentId, values, 'tailwind');
-        if (out.error) {
-          vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
-          return;
-        }
-        await this.openUntitled('html', this.tailwindPreviewDoc(out.code, def.name));
-      } else if (format === 'vue') {
-        const out = formatComponent(componentId, values, 'vue');
-        if (out.error) {
-          vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
-          return;
-        }
-        await this.openUntitled('vue', out.code);
-      } else {
-        await this.openUntitled('html', generateCode(componentId, values).previewDoc);
-      }
-      vscode.window.setStatusBarMessage(`关键词 UI：已新建「${def.name}」预览页`, 2500);
-      return;
-    }
-
     if (format === 'tailwind' && isStyleDoc) {
       vscode.window.showWarningMessage(
         '关键词 UI：Tailwind 输出是 class 工具类，没有 CSS 规则可插；请在 HTML 等文件里插入，或切回原生格式',
@@ -275,7 +243,7 @@ ${inner}
     }
 
     // 目标是 .vue 文档 + Vue 格式：并入已有 <template> / <style>（不产生联动块）
-    if (format === 'vue' && editor.document.languageId === 'vue') {
+    if (editor && format === 'vue' && editor.document.languageId === 'vue') {
       const className = pickUniqueClassName(def.className, editor.document.getText());
       const out = formatComponent(componentId, values, 'vue', { className });
       if (out.error) {
@@ -292,7 +260,7 @@ ${inner}
       return;
     }
 
-    // 普通插入：生成带标记的联动块（之后可「编辑光标处的块」回来改）
+    // 统一生成带标记的联动块（之后可「编辑光标处的块」回来改）；没有打开编辑器时新建未命名文档放这个块
     const spec: BlockSpec = {
       kind: 'component',
       sid: newSid(),
@@ -301,6 +269,18 @@ ${inner}
       format,
       cssOnly: format === 'html' && isStyleDoc,
     };
+
+    if (!editor) {
+      const content = composeBlock(spec, '');
+      if (content === null) {
+        vscode.window.showWarningMessage('关键词 UI：生成代码失败');
+        return;
+      }
+      await this.openUntitled(format === 'vue' ? 'vue' : 'html', content);
+      vscode.window.setStatusBarMessage(`关键词 UI：已新建「${def.name}」联动块文档`, 2500);
+      return;
+    }
+
     const text = composeBlock(spec, editor.document.getText());
     if (text === null) {
       vscode.window.showWarningMessage('关键词 UI：生成代码失败');
@@ -347,20 +327,8 @@ ${inner}
     const editor = this.pickEditor();
     const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
-    // 没有编辑器 → 整页预览文档（一次性快照，不带标记）
-    if (!editor) {
-      const out = formatPage(items, format, layout);
-      if (out.error) {
-        vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
-        return;
-      }
-      await this.openUntitled(format === 'vue' ? 'vue' : 'html', out.code);
-      vscode.window.setStatusBarMessage(`关键词 UI：已新建整页预览文档（${items.length} 个组件）`, 2500);
-      return;
-    }
-
     // .vue 文档 + Vue 格式：并入已有 template/style（不产生联动块）
-    if (format === 'vue' && editor.document.languageId === 'vue') {
+    if (editor && format === 'vue' && editor.document.languageId === 'vue') {
       const existingText = editor.document.getText();
       const out = formatPage(items, format, layout, existingText);
       if (out.error) {
@@ -377,7 +345,7 @@ ${inner}
       return;
     }
 
-    // 普通插入：整页联动块
+    // 统一生成带标记的整页联动块；没有编辑器时新建未命名文档放这个块
     const spec: BlockSpec = {
       kind: 'page',
       sid: newSid(),
@@ -386,6 +354,18 @@ ${inner}
       layout,
       cssOnly: format === 'html' && isStyleDoc,
     };
+
+    if (!editor) {
+      const content = composeBlock(spec, '');
+      if (content === null) {
+        vscode.window.showWarningMessage('关键词 UI：生成页面代码失败');
+        return;
+      }
+      await this.openUntitled(format === 'vue' ? 'vue' : 'html', content);
+      vscode.window.setStatusBarMessage(`关键词 UI：已新建整页联动块文档（${items.length} 个组件）`, 2500);
+      return;
+    }
+
     const text = composeBlock(spec, editor.document.getText());
     if (text === null) {
       vscode.window.showWarningMessage('关键词 UI：生成页面代码失败');

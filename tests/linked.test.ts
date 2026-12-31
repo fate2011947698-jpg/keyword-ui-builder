@@ -156,6 +156,22 @@ test('regenerateBlock：整页块更新（嵌套 + 布局 + 避让）', () => {
   assert.ok(rebuilt!.includes('>B</button>'));
 });
 
+test('空文档里的第一个块（从 offset 0 开始）也能被 parseBlocks / findBlockAt 识别', () => {
+  const block = composeBlock({ kind: 'component', sid: 'first001', componentId: 'button', values: {}, format: 'html' }, '')!;
+  assert.equal(block.indexOf('<!-- kw-ui:begin '), 0, '第一个块从文档开头开始');
+  const blocks = parseBlocks(block);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].start, 0);
+  assert.equal(findBlockAt(blocks, 0)?.meta.sid, 'first001');
+  assert.equal(findBlockAt(blocks, block.length - 1)?.meta.sid, 'first001');
+  // 没有编辑器时用 composeBlock(spec, "") 生成的未命名文档内容，同样是合法联动块
+  const pageBlock = composeBlock(
+    { kind: 'page', sid: 'pfirst01', items: [{ componentId: 'button', values: {} }], format: 'html', layout: 'stack' },
+    '',
+  )!;
+  assert.equal(parseBlocks(pageBlock)[0].meta.sid, 'pfirst01');
+});
+
 test('parseBlocks：多块混合（html + css）按顺序解析，跳过损坏块', () => {
   const b1 = composeBlock({ kind: 'component', sid: 'a1', componentId: 'badge', values: {}, format: 'html' }, '')!;
   const b2 = composeBlock({ kind: 'component', sid: 'b2', componentId: 'button', values: {}, format: 'html', cssOnly: true }, '')!;

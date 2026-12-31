@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.8.1 — 2026-12-31
+
+- 修复首次插入无法联动编辑：
+  - 根因：扩展刚激活时 `lastEditor` 未初始化，面板拿到焦点后 `activeTextEditor` 为空 → `pickEditor()` 返回 undefined → 第一次插入总走「新建预览文档」分支，而该分支不带联动标记；新建文档成为活跃编辑器后，第二块开始才带标记
+  - 修复：激活 / 面板打开时初始化 `lastEditor`，`pickEditor` 兜底 `visibleTextEditors`；无编辑器时新建的未命名文档也放入带标记的联动块（组件与整页统一走 `composeBlock`）
+- README / ARCHITECTURE 同步（无编辑器新建不再是一次性快照）；单测 97 → 98（首个块在 offset 0 的回归测试）
+
 ## 0.8.0 — 2026-12-30
 
 - 双向绑定（联动编辑）：

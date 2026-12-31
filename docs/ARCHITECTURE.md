@@ -143,7 +143,7 @@
 - 命令 `keywordUi.editBlock`（命令面板 / 编辑器右键菜单）→ postMessage `{type:"loadBlock", meta}` → 面板进入联动状态（`state.linked`），加载组件参数或整页清单树
 - 面板点「更新到编辑器」→ postMessage `{type:"updateBlock"}` → 扩展端按 `linkedSid` 找回块 → `WorkspaceEdit.replace(块范围)` 一次替换（可撤销）→ 回执 `{type:"blockUpdated", ok}`
 - 面板 → 扩展的 `ready` 握手：面板首次打开时由扩展端补发排队的 loadBlock
-- 范围限制：`.vue` 文档并入模式与无编辑器新建的预览文档不产生标记（仍是一次性快照）
+- 范围限制：`.vue` 文档并入模式不产生标记（仍是一次性快照）；没有编辑器时新建的未命名文档同样放入联动块（`composeBlock(spec, "")`）
 
 ## 安全
 

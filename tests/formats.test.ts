@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { components } from '../src/shared/components.ts';
+import { generateCode } from '../src/shared/generator.ts';
 import {
+  flattenCssForWidth,
   formatComponent,
   formatPage,
   generatePage,
@@ -443,7 +445,11 @@ test('整页：空清单报错', () => {
 test('Tailwind：布局容器 row / column / grid / section', () => {
   const row = formatComponent('row', undefined, 'tailwind');
   assert.equal(row.error, undefined);
-  assert.match(row.code, /flex flex-row/);
+  // 行默认响应式：手机纵向堆叠（基础类 flex-col），平板起 flex-row（md: 变体），桌面与平板相同不出 lg:
+  assert.ok(classList(row.code).includes('flex'));
+  assert.ok(classList(row.code).includes('flex-col'));
+  assert.ok(classList(row.code).includes('md:flex-row'));
+  assert.ok(!classList(row.code).includes('lg:flex-row'));
   assert.match(row.code, /gap-\[16px\]/);
   assert.match(row.code, /items-center/);
   assert.match(row.code, /justify-start/);
@@ -464,6 +470,7 @@ test('Tailwind：布局容器 row / column / grid / section', () => {
   assert.equal(grid.error, undefined);
   assert.ok(classList(grid.code).includes('grid'), 'grid 容器应有 display:grid 的 grid 类');
   assert.match(grid.code, /grid-cols-4/);
+  assert.ok(!grid.code.includes('md:grid-cols'), '旧标量值视为三档相同，不应出 md: 变体');
   assert.match(grid.code, /gap-\[16px\]/);
   assert.ok(!grid.code.includes('var('), '不能输出引用未定义变量的类');
 
@@ -476,6 +483,91 @@ test('Tailwind：布局容器 row / column / grid / section', () => {
   assert.match(sec.code, /bg-\[#ffffff\]/);
   assert.match(sec.code, /rounded-xl/);
   assert.match(sec.code, /p-\[20px\]/);
+  // 内边距默认响应式：手机 12px（基础类）+ 平板 20px（md:）
+  assert.ok(classList(sec.code).includes('p-[12px]'));
+  assert.ok(classList(sec.code).includes('md:p-[20px]'));
+  assert.ok(!classList(sec.code).includes('lg:p-[20px]'));
+});
+
+test('响应式：grid 列数默认三档，原生输出 @media 块', () => {
+  const r = generateCode('grid');
+  assert.match(r.css, /--kw-cols: 1;/);
+  assert.match(r.css, /@media \(min-width: 768px\) \{\n  \.kw-grid \{\n    --kw-cols: 2;\n  \}\n\}/);
+  assert.match(r.css, /@media \(min-width: 1024px\) \{\n  \.kw-grid \{\n    --kw-cols: 3;\n  \}\n\}/);
+  // 三档相同 → 不出媒体块
+  const flat = generateCode('grid', { columns: { mobile: '2', tablet: '2', desktop: '2' } });
+  assert.ok(!flat.css.includes('@media'));
+  assert.match(flat.css, /--kw-cols: 2;/);
+  // 旧标量值兼容为三档相同
+  const legacy = generateCode('grid', { columns: 4 });
+  assert.ok(!legacy.css.includes('@media'));
+  assert.match(legacy.css, /--kw-cols: 4;/);
+  // 平板与手机相同、桌面不同 → 只有 1024 块
+  const two = generateCode('grid', { columns: { mobile: '1', tablet: '1', desktop: '3' } });
+  assert.ok(!two.css.includes('768px'));
+  assert.match(two.css, /@media \(min-width: 1024px\)/);
+});
+
+test('响应式：行默认手机纵向堆叠、平板/桌面横向；可调回恒定', () => {
+  const r = generateCode('row');
+  assert.match(
+    r.css,
+    /\.kw-row \{\n  display: flex;\n  box-sizing: border-box;\n  min-height: 24px;\n  flex-direction: column;/,
+  );
+  assert.match(r.css, /@media \(min-width: 768px\) \{\n  \.kw-row \{\n    flex-direction: row;\n  \}\n\}/);
+  assert.ok(!r.css.includes('1024px'), '桌面与平板相同不再出 1024 块');
+  const alwaysRow = generateCode('row', { dir: { mobile: 'row', tablet: 'row', desktop: 'row' } });
+  assert.ok(!alwaysRow.css.includes('@media'));
+  assert.match(alwaysRow.css, /flex-direction: row;/);
+});
+
+test('响应式：Tailwind 输出 md: / lg: 变体（与上一档相同则省略）', () => {
+  const grid = formatComponent('grid', undefined, 'tailwind');
+  const cls = classList(grid.code);
+  assert.ok(cls.includes('grid-cols-1'));
+  assert.ok(cls.includes('md:grid-cols-2'));
+  assert.ok(cls.includes('lg:grid-cols-3'));
+  const custom = formatComponent('section', { padding: { mobile: '8px', tablet: '16px', desktop: '28px' } }, 'tailwind');
+  const cc = classList(custom.code);
+  assert.ok(cc.includes('p-[8px]') && cc.includes('md:p-[16px]') && cc.includes('lg:p-[28px]'));
+});
+
+test('响应式：整页嵌套里的容器同样带媒体块与唯一类名', () => {
+  const page = generatePage([
+    {
+      componentId: 'grid',
+      values: { columns: { mobile: '1', tablet: '2', desktop: '4' } },
+      children: [{ componentId: 'card', values: {} }],
+    },
+  ]);
+  assert.match(page.css, /--kw-cols: 1;/);
+  assert.match(page.css, /@media \(min-width: 768px\) \{\n  \.kw-grid-1 \{\n    --kw-cols: 2;\n  \}\n\}/);
+  assert.match(page.css, /@media \(min-width: 1024px\) \{\n  \.kw-grid-1 \{\n    --kw-cols: 4;\n  \}\n\}/);
+});
+
+test('flattenCssForWidth：按模拟宽度拍平 @media', () => {
+  const css = generateCode('grid').css; // 手机 1 / 平板 2 / 桌面 3
+  const mobile = flattenCssForWidth(css, 375);
+  assert.ok(!mobile.includes('@media'));
+  assert.match(mobile, /--kw-cols: 1;/);
+  assert.ok(!mobile.includes('--kw-cols: 2;'));
+  const tablet = flattenCssForWidth(css, 768);
+  assert.ok(!tablet.includes('@media'));
+  assert.match(tablet, /--kw-cols: 2;/);
+  assert.ok(!tablet.includes('--kw-cols: 3;'));
+  const desktop = flattenCssForWidth(css, 1024);
+  assert.ok(!desktop.includes('@media'));
+  assert.match(desktop, /--kw-cols: 3;/);
+  assert.match(desktop, /\.kw-grid \{/);
+  // 多块连续 @media（整页）
+  const page = generatePage([
+    { componentId: 'row', values: {} },
+    { componentId: 'grid', values: {} },
+  ]);
+  const flatPage = flattenCssForWidth(page.css, 768);
+  assert.ok(!flatPage.includes('@media'));
+  assert.match(flatPage, /flex-direction: row;/);
+  assert.match(flatPage, /--kw-cols: 2;/);
 });
 
 test('整页嵌套：容器递归生成，子元素嵌入，类名按先序全局唯一', () => {

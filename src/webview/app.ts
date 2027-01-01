@@ -1,8 +1,16 @@
 import { components, getComponent } from '../shared/components.ts';
-import { generateCode } from '../shared/generator.ts';
-import { formatComponent, formatPage, generatePage, type FormattedOutput } from '../shared/formats.ts';
+import { generateCode, normalizeResponsive } from '../shared/generator.ts';
+import {
+  DEVICE_WIDTH,
+  flattenCssForWidth,
+  formatComponent,
+  formatPage,
+  generatePage,
+  type Device,
+  type FormattedOutput,
+} from '../shared/formats.ts';
 import { themes, applyTheme } from '../shared/themes.ts';
-import type { ComponentDef, OutputFormat, PageLayout, ParamDef, ParamValues } from '../shared/types.ts';
+import type { ComponentDef, OutputFormat, PageLayout, ParamDef, ParamValue, ParamValues } from '../shared/types.ts';
 import type { LinkedMeta } from '../shared/linked.ts';
 
 interface VsCodeApi {
@@ -30,6 +38,8 @@ interface PanelState {
   selectedId: string;
   format: OutputFormat;
   pageLayout: PageLayout;
+  /** 预览模拟宽度档位（手机 / 平板 / 桌面） */
+  device: Device;
   /** 每个组件各自记住参数 */
   values: Record<string, ParamValues>;
   /** 页面清单：定格的组件 + 参数快照 */
@@ -45,9 +55,16 @@ interface PanelState {
 export function initApp(): void {
   const vscode = acquireVsCodeApi();
 
+  /** 浅克隆参数值（响应式对象单独复制，避免和默认值/快照共享引用） */
+  function cloneParamValues(src: ParamValues): ParamValues {
+    const out: ParamValues = {};
+    for (const [k, v] of Object.entries(src)) out[k] = v && typeof v === 'object' ? { ...v } : v;
+    return out;
+  }
+
   function cloneDefaults(): Record<string, ParamValues> {
     const out: Record<string, ParamValues> = {};
-    for (const c of components) out[c.id] = { ...c.defaults };
+    for (const c of components) out[c.id] = cloneParamValues(c.defaults);
     return out;
   }
 
@@ -74,7 +91,11 @@ export function initApp(): void {
     if (saved?.values && typeof saved.values === 'object') {
       for (const c of components) {
         const v = saved.values[c.id];
-        if (v && typeof v === 'object') values[c.id] = { ...values[c.id], ...v };
+        if (v && typeof v === 'object') {
+          for (const [k, val] of Object.entries(v)) {
+            values[c.id][k] = val && typeof val === 'object' ? { ...val } : val;
+          }
+        }
       }
     }
     let selectedId = components[0].id;
@@ -88,12 +109,13 @@ export function initApp(): void {
     const tab: 'component' | 'page' = saved?.tab === 'page' ? 'page' : 'component';
     const pageLayout: PageLayout =
       saved?.pageLayout === 'column' || saved?.pageLayout === 'row' ? saved.pageLayout : 'stack';
+    const device: Device = saved?.device === 'mobile' || saved?.device === 'tablet' ? saved.device : 'desktop';
     let linked: LinkedInfo | null = null;
     const l = saved?.linked as Partial<LinkedInfo> | null | undefined;
     if (l && typeof l.sid === 'string' && (l.kind === 'component' || l.kind === 'page')) {
       linked = { sid: l.sid, kind: l.kind, modified: l.modified === true };
     }
-    return { tab, selectedId, format, pageLayout, values, page, linked };
+    return { tab, selectedId, format, pageLayout, device, values, page, linked };
   }
 
   const state = loadState();
@@ -133,7 +155,7 @@ export function initApp(): void {
       <div class="form" id="form"></div>
     </div>
     <div class="block">
-      <div class="block-title">实时预览</div>
+      <div class="block-title">实时预览 <span class="device-switch"><button class="device-btn" data-device="mobile" title="手机 375px">手机</button><button class="device-btn" data-device="tablet" title="平板 768px">平板</button><button class="device-btn" data-device="desktop" title="桌面 1024px">桌面</button></span></div>
       <div class="preview" id="preview"></div>
     </div>
     <div class="block">
@@ -163,7 +185,7 @@ export function initApp(): void {
       <div id="page-list"></div>
     </div>
     <div class="block">
-      <div class="block-title">整页预览</div>
+      <div class="block-title">整页预览 <span class="device-switch"><button class="device-btn" data-device="mobile" title="手机 375px">手机</button><button class="device-btn" data-device="tablet" title="平板 768px">平板</button><button class="device-btn" data-device="desktop" title="桌面 1024px">桌面</button></span></div>
       <div class="field-inline">
         <label for="page-layout">页面布局</label>
         <select id="page-layout">
@@ -286,7 +308,7 @@ export function initApp(): void {
 
   // ---------- 参数表单 ----------
 
-  function updateValue(key: string, value: string | number | boolean): void {
+  function updateValue(key: string, value: ParamValue): void {
     state.values[state.selectedId][key] = value;
     save();
     scheduleRefresh();
@@ -403,6 +425,45 @@ export function initApp(): void {
         control.appendChild(cb);
         break;
       }
+      case 'responsive': {
+        const opts = p.options ?? [];
+        const fallback = opts[0]?.value ?? '';
+        const tiers: { tier: 'mobile' | 'tablet' | 'desktop'; label: string }[] = [
+          { tier: 'mobile', label: '手机' },
+          { tier: 'tablet', label: '平板' },
+          { tier: 'desktop', label: '桌面' },
+        ];
+        const respRow = document.createElement('div');
+        respRow.className = 'resp-row';
+        for (const { tier, label } of tiers) {
+          const cell = document.createElement('div');
+          cell.className = 'resp-cell';
+          const tag = document.createElement('span');
+          tag.textContent = label;
+          const sel = document.createElement('select');
+          sel.dataset.tier = tier;
+          for (const opt of opts) {
+            const o = document.createElement('option');
+            o.value = opt.value;
+            o.textContent = opt.label;
+            sel.appendChild(o);
+          }
+          const cur = normalizeResponsive(values[p.key]) ?? { mobile: fallback, tablet: fallback, desktop: fallback };
+          sel.value = cur[tier];
+          sel.addEventListener('change', () => {
+            const latest = normalizeResponsive(state.values[state.selectedId][p.key]) ?? {
+              mobile: fallback,
+              tablet: fallback,
+              desktop: fallback,
+            };
+            updateValue(p.key, { ...latest, [tier]: sel.value });
+          });
+          cell.append(tag, sel);
+          respRow.appendChild(cell);
+        }
+        control.appendChild(respRow);
+        break;
+      }
     }
 
     row.append(label, control);
@@ -433,7 +494,7 @@ export function initApp(): void {
 
   resetParamsBtn.addEventListener('click', () => {
     const comp = getComponent(state.selectedId)!;
-    state.values[comp.id] = { ...comp.defaults };
+    state.values[comp.id] = cloneParamValues(comp.defaults);
     save();
     renderForm();
     refreshComponent();
@@ -451,7 +512,7 @@ export function initApp(): void {
 
   // ---------- 预览（Shadow DOM 隔离样式） ----------
 
-  function renderStage(host: HTMLElement, css: string, html: string, page: boolean): void {
+  function renderStage(host: HTMLElement, css: string, html: string, page: boolean, width: number): void {
     const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
     root.innerHTML = '';
 
@@ -483,6 +544,7 @@ export function initApp(): void {
 
     const stage = document.createElement('div');
     stage.className = 'stage';
+    stage.style.width = `${width}px`;
     if (html === '') {
       const empty = document.createElement('div');
       empty.className = 'empty';
@@ -520,7 +582,9 @@ export function initApp(): void {
   function refreshComponent(): void {
     const comp = getComponent(state.selectedId)!;
     const result = generateCode(comp.id, state.values[comp.id]);
-    renderStage(previewEl, result.css, result.html, false);
+    const width = DEVICE_WIDTH[state.device];
+    // Shadow DOM 里的 @media 跟着窗口走，预览前先按模拟宽度拍平
+    renderStage(previewEl, flattenCssForWidth(result.css, width), result.html, false, width);
     const out = formatComponent(comp.id, state.values[comp.id], state.format);
     setCodeOutput(codeEl, out, [insertBtn, copyBtn]);
   }
@@ -646,9 +710,10 @@ export function initApp(): void {
   function renderPage(): void {
     renderPageList();
     updatePageBadge();
+    const width = DEVICE_WIDTH[state.device];
 
     if (state.page.length === 0) {
-      renderStage(pagePreviewEl, '', '', true);
+      renderStage(pagePreviewEl, '', '', true, width);
       setCodeOutput(
         pageCodeEl,
         { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' },
@@ -659,7 +724,7 @@ export function initApp(): void {
     }
 
     const page = generatePage(state.page, state.pageLayout);
-    renderStage(pagePreviewEl, page.css, page.bodyHtml, true);
+    renderStage(pagePreviewEl, flattenCssForWidth(page.css, width), page.bodyHtml, true, width);
     setCodeOutput(
       pageCodeEl,
       formatPage(state.page, state.format, state.pageLayout),
@@ -719,7 +784,7 @@ export function initApp(): void {
   addPageBtn.addEventListener('click', () => {
     state.page.push({
       componentId: state.selectedId,
-      values: { ...state.values[state.selectedId] },
+      values: cloneParamValues(state.values[state.selectedId]),
       children: [],
     });
     save();
@@ -790,8 +855,10 @@ export function initApp(): void {
       const def = getComponent(meta.componentId);
       if (!def) return;
       state.selectedId = meta.componentId;
-      const merged: ParamValues = { ...def.defaults };
-      for (const [k, v] of Object.entries(meta.values ?? {})) merged[k] = v;
+      const merged: ParamValues = cloneParamValues(def.defaults);
+      for (const [k, v] of Object.entries(meta.values ?? {})) {
+        merged[k] = v && typeof v === 'object' ? { ...v } : v;
+      }
       state.values[meta.componentId] = merged;
       state.format = meta.format;
       state.linked = { sid: meta.sid, kind: 'component', modified };
@@ -871,12 +938,38 @@ export function initApp(): void {
     updateLinkedBar();
   });
 
+  // ---------- 预览宽度（设备档位） ----------
+
+  function updateDeviceButtons(): void {
+    for (const b of app.querySelectorAll<HTMLElement>('.device-btn')) {
+      b.classList.toggle('active', b.dataset.device === state.device);
+    }
+  }
+
+  function setDevice(device: Device): void {
+    if (state.device === device) return;
+    state.device = device;
+    save();
+    updateDeviceButtons();
+    if (state.tab === 'component') refreshComponent();
+    else renderPage();
+  }
+
+  app.addEventListener('click', (e) => {
+    const target = e.target as Element | null;
+    const btn = target?.closest<HTMLElement>('.device-btn');
+    if (!btn) return;
+    const d = btn.dataset.device;
+    if (d === 'mobile' || d === 'tablet' || d === 'desktop') setDevice(d);
+  });
+
   // ---------- 启动 ----------
 
   formatComponentSelect.value = state.format;
   formatPageSelect.value = state.format;
   pageLayoutSelect.value = state.pageLayout;
   populateThemeSelect();
+  updateDeviceButtons();
   renderPalette();
   renderForm();
   updatePageBadge();

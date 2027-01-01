@@ -2,7 +2,7 @@
   "name": "keyword-ui-builder",
   "displayName": "关键词 UI 搭建器",
   "description": "用前端关键词代替手写代码：选组件、调 CSS 参数、实时预览，一键生成原生 HTML+CSS / Tailwind / Vue 代码，还能把多个组件拼成整页",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "publisher": "fate2011947698",
   "license": "MIT",
   "icon": "media/icon.png",

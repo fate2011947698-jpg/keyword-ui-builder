@@ -970,6 +970,14 @@ export const components: ComponentDef[] = [
     container: true,
     tailwindComplete: true,
     params: [
+      {
+        key: 'dir', label: '排列方向', type: 'responsive', cssProp: 'flex-direction',
+        options: [
+          { label: '横向', value: 'row' },
+          { label: '纵向', value: 'column' },
+        ],
+        tw: (v) => `flex-${v === 'column' ? 'col' : 'row'}`,
+      },
       { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 0, max: 48, step: 4 },
       {
         key: 'justify', label: '水平对齐', type: 'select', cssProp: 'justify-content',
@@ -1001,6 +1009,7 @@ export const components: ComponentDef[] = [
       { key: 'wrap', label: '自动换行', type: 'toggle', cssProp: 'flex-wrap', valueOn: 'wrap' },
     ],
     defaults: {
+      dir: { mobile: 'column', tablet: 'row', desktop: 'row' },
       gap: 16,
       justify: 'flex-start',
       align: 'center',
@@ -1008,7 +1017,7 @@ export const components: ComponentDef[] = [
       wrap: false,
     },
     html: '<div class="{{cls}}">{{children}}</div>',
-    baseCss: ['display: flex;', 'flex-direction: row;', 'box-sizing: border-box;', 'min-height: 24px;'],
+    baseCss: ['display: flex;', 'box-sizing: border-box;', 'min-height: 24px;'],
   },
   {
     id: 'column',
@@ -1065,7 +1074,15 @@ export const components: ComponentDef[] = [
     tailwindComplete: true,
     params: [
       {
-        key: 'columns', label: '列数', type: 'number', cssProp: '--kw-cols', min: 1, max: 6, step: 1,
+        key: 'columns', label: '列数', type: 'responsive', cssProp: '--kw-cols',
+        options: [
+          { label: '1 列', value: '1' },
+          { label: '2 列', value: '2' },
+          { label: '3 列', value: '3' },
+          { label: '4 列', value: '4' },
+          { label: '5 列', value: '5' },
+          { label: '6 列', value: '6' },
+        ],
         tw: (v) => `grid-cols-${v}`,
       },
       { key: 'gap', label: '间距', type: 'number', cssProp: 'gap', unit: 'px', min: 0, max: 48, step: 4 },
@@ -1088,7 +1105,7 @@ export const components: ComponentDef[] = [
       },
     ],
     defaults: {
-      columns: 3,
+      columns: { mobile: '1', tablet: '2', desktop: '3' },
       gap: 16,
       align: 'stretch',
       padding: '0',
@@ -1111,7 +1128,7 @@ export const components: ComponentDef[] = [
     themeRoles: { bg: 'surface' },
     params: [
       {
-        key: 'padding', label: '内边距', type: 'select', cssProp: 'padding',
+        key: 'padding', label: '内边距', type: 'responsive', cssProp: 'padding',
         options: [
           { label: '小', value: '12px' },
           { label: '中', value: '20px' },
@@ -1125,7 +1142,7 @@ export const components: ComponentDef[] = [
       { key: 'border', label: '边框', type: 'toggle', cssProp: 'border', valueOn: '1px solid #e3e6eb' },
     ],
     defaults: {
-      padding: '20px',
+      padding: { mobile: '12px', tablet: '20px', desktop: '20px' },
       bg: '#ffffff',
       radius: 12,
       maxWidth: 720,

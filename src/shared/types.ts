@@ -1,6 +1,13 @@
 import type { ThemeRole } from './themes.ts';
 
-export type ParamType = 'color' | 'text' | 'textarea' | 'number' | 'select' | 'toggle';
+export type ParamType = 'color' | 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'responsive';
+
+/** 响应式三档值（移动优先：mobile 为基础，tablet ≥768px，desktop ≥1024px；对应 Tailwind 的 md / lg） */
+export interface ResponsiveValue {
+  mobile: string;
+  tablet: string;
+  desktop: string;
+}
 
 export interface ParamOption {
   label: string;
@@ -18,6 +25,7 @@ export interface ParamDef {
   min?: number;
   max?: number;
   step?: number;
+  /** select / responsive 的选项（responsive 必填） */
   options?: ParamOption[];
   /** toggle 打开时写入的 CSS 值（如预置的 box-shadow） */
   valueOn?: string;
@@ -25,8 +33,8 @@ export interface ParamDef {
   skipValue?: string;
   /** 当另一个参数的值等于 equals 时跳过本参数的输出（如渐变色只在选了渐变时才有意义） */
   skipIf?: { key: string; equals: string };
-  /** Tailwind 模式下本参数的专用映射；返回 null 表示该参数在 Tailwind 模式下不输出 */
-  tw?: (rawValue: ParamValues[string], merged: ParamValues) => string | string[] | null;
+  /** Tailwind 模式下本参数的专用映射；返回 null 表示该参数在 Tailwind 模式下不输出。responsive 参数会对三档各调用一次，自动加 md: / lg: 前缀 */
+  tw?: (rawValue: string | number | boolean, merged: ParamValues) => string | string[] | null;
 }
 
 export interface ComponentDef {
@@ -41,7 +49,7 @@ export interface ComponentDef {
   /** 生成的类名，不含点，如 'kw-btn'；整页组装 / 插入避让时会被覆盖为唯一类名 */
   className: string;
   params: ParamDef[];
-  defaults: Record<string, string | number | boolean>;
+  defaults: ParamValues;
   /** HTML 模板：{{cls}} 占位符替换为最终类名，{{key}} 占位符替换为参数值（文本会做 HTML 转义） */
   html: string;
   /** Tailwind 模式专用的 HTML 模板（默认同 html）；用于子元素结构需要简化、不能带 {{cls}}-xxx 类名的组件 */
@@ -60,7 +68,8 @@ export interface ComponentDef {
   container?: boolean;
 }
 
-export type ParamValues = Record<string, string | number | boolean>;
+export type ParamValue = string | number | boolean | ResponsiveValue;
+export type ParamValues = Record<string, ParamValue>;
 
 export interface CodeResult {
   html: string;

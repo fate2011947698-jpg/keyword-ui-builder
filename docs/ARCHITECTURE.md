@@ -52,7 +52,7 @@
 
 | 字段 | 作用 |
 | --- | --- |
-| `key` / `label` / `type` | 参数键、表单标签、控件类型（`color` `text` `textarea` `number` `select` `toggle`） |
+| `key` / `label` / `type` | 参数键、表单标签、控件类型（`color` `text` `textarea` `number` `select` `toggle` `responsive`） |
 | `cssProp` / `unit` | 映射到的 CSS 属性（也可以是自定义属性 `--kw-*`）和单位 |
 | `min` / `max` / `step` / `options` | 数值范围或下拉选项 |
 | `valueOn` | toggle 打开时写入的 CSS 值 |
@@ -88,6 +88,8 @@
 3. 拼主规则 `.cls { ... }`，追加以 `{{cls}}` 替换后的 `extraCss`
 4. HTML 模板占位符替换：`{{cls}}` → 最终类名，其余 `{{key}}` → `escapeHtml(值)`
 5. 生成整页 `previewDoc`（无编辑器时插入用）
+
+**响应式参数**：`type: "responsive"` 的值为三档对象 `{ mobile, tablet, desktop }`（旧标量值按三档相同兼容，`normalizeResponsive` 负责规范化）。移动优先：基础规则写手机值，平板 / 桌面只在和上一档不同时分别输出 `@media (min-width: 768px)` / `@media (min-width: 1024px)` 覆盖块；Tailwind 对应 `md:` / `lg:` 变体（`tw` 对三档各调一次再自动加前缀）。`flattenCssForWidth(css, width)` 把 @media 按模拟宽度拍平（命中的并进来、没命中的去掉），供面板预览使用——Shadow DOM 里的 @media 跟整个窗口走，不能直接反映模拟宽度；`DEVICE_WIDTH` = 375 / 768 / 1024 对应 手机 / 平板 / 桌面 画布。
 
 ### CSS 自定义属性技巧
 
@@ -162,7 +164,7 @@
 `npm test` 用 Node 22.6+ 原生的 TypeScript 类型擦除直接跑 `tests/*.test.ts`（`node --test`），不依赖测试框架：
 
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
-- `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、全组件三格式冒烟
+- `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、响应式（@media / md:lg: / `flattenCssForWidth`）、全组件三格式冒烟
 - `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让、内容指纹（修改/CRLF/旧块）、.vue 双标记（composeVueDoc / 伴随区 / 双区间更新）
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
 - `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、postMessage 协议、状态持久化与恢复

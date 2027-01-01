@@ -431,3 +431,49 @@ test('联动编辑：已手动修改标记、取消回执与成功后的复位',
   assert.ok(t.$('#linked-text').textContent?.includes('已更新'));
   assert.equal((t.getStored()?.linked as { modified?: boolean } | null)?.modified, false);
 });
+
+test('响应式参数三档下拉 + 预览设备宽度切换（拍平 @media）', async () => {
+  const t = setup();
+  t.clickChip('栅格');
+
+  // 表单：列数应渲染 手机/平板/桌面 三个下拉，默认 1 / 2 / 3
+  const selects = [...t.field('列数').querySelectorAll<HTMLSelectElement>('select[data-tier]')];
+  assert.equal(selects.length, 3);
+  assert.deepEqual(
+    selects.map((s) => s.value),
+    ['1', '2', '3'],
+  );
+  // 生成代码（原生）带 @media 块
+  assert.match(t.$('#code').textContent ?? '', /@media \(min-width: 768px\)/);
+  assert.match(t.$('#code').textContent ?? '', /@media \(min-width: 1024px\)/);
+
+  // 预览默认「桌面」：画布 1024px，注入样式里 @media 已拍平（能读到桌面档 --kw-cols: 3）
+  const root = t.$<HTMLElement>('#preview').shadowRoot!;
+  assert.equal(root.querySelector<HTMLElement>('.stage')?.style.width, '1024px');
+  const styleText = root.querySelector('style')?.textContent ?? '';
+  assert.ok(!styleText.includes('@media (min-width'), '拍平后不应残留 @media');
+  assert.match(styleText, /--kw-cols: 3;/);
+
+  // 切到手机：画布 375px，拍平后只剩手机档
+  t.doc.querySelector<HTMLButtonElement>('.device-btn[data-device="mobile"]')!.click();
+  assert.equal(t.getStored()?.device, 'mobile');
+  const root2 = t.$<HTMLElement>('#preview').shadowRoot!;
+  assert.equal(root2.querySelector<HTMLElement>('.stage')?.style.width, '375px');
+  const style2 = root2.querySelector('style')?.textContent ?? '';
+  assert.match(style2, /--kw-cols: 1;/);
+  assert.ok(!style2.includes('--kw-cols: 2;'));
+  assert.ok(!style2.includes('--kw-cols: 3;'));
+
+  // 改手机档下拉为 4 列 → 代码与预览同步
+  const mobileSelect = [...t.field('列数').querySelectorAll<HTMLSelectElement>('select[data-tier]')].find(
+    (s) => s.dataset.tier === 'mobile',
+  )!;
+  mobileSelect.value = '4';
+  mobileSelect.dispatchEvent(new t.dom.window.Event('change', { bubbles: true }));
+  await t.sleep(130);
+  const code = t.$('#code').textContent ?? '';
+  assert.match(code, /--kw-cols: 4;/);
+  assert.match(code, /@media \(min-width: 768px\)/);
+  const root3 = t.$<HTMLElement>('#preview').shadowRoot!;
+  assert.match(root3.querySelector('style')?.textContent ?? '', /--kw-cols: 4;/);
+});

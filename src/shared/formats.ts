@@ -1,6 +1,6 @@
 import type { ComponentDef, OutputFormat, PageItem, PageLayout, ParamValues } from './types.ts';
 import { getComponent } from './components.ts';
-import { cssValue, escapeHtml, generateCode, isParamSkipped } from './generator.ts';
+import { cssValue, escapeHtml, generateCode, isParamSkipped, normalizeResponsive } from './generator.ts';
 
 export interface FormattedOutput {
   /** 给用户看 / 复制 / 插入的最终文本 */
@@ -241,6 +241,39 @@ export function toTailwindHtml(
   let skipped = false;
   for (const p of def.params) {
     if (!p.cssProp) continue;
+
+    // 响应式参数：手机值出基础类，平板/桌面在「和上一档不同」时加 md: / lg: 前缀
+    if (p.type === 'responsive') {
+      const rv = normalizeResponsive(merged[p.key]);
+      if (!rv) continue;
+      const cssProp = p.cssProp;
+      const classesFor = (v: string): string[] | null => {
+        if (p.tw) {
+          const r = p.tw(v, merged);
+          if (r === null) return null;
+          return Array.isArray(r) ? r : [r];
+        }
+        const cv = cssValue(p, v);
+        if (cv === null) return null;
+        const u = twUtility(cssProp, cv);
+        return u ? [u] : null;
+      };
+      const push = (v: string, prefix: string): void => {
+        const classes = classesFor(v);
+        if (!classes) {
+          if (prefix === '') skipped = true;
+          return;
+        }
+        for (const c of classes) {
+          for (const token of c.split(' ')) utilities.push(prefix + token);
+        }
+      };
+      push(rv.mobile, '');
+      if (rv.tablet !== rv.mobile) push(rv.tablet, 'md:');
+      if (rv.desktop !== rv.tablet) push(rv.desktop, 'lg:');
+      continue;
+    }
+
     if (isParamSkipped(p, merged)) continue;
 
     // 渐变背景 → Tailwind 原生渐变工具类（from-[..] to-[..] 直接吃参数里的两个颜色）
@@ -261,7 +294,9 @@ export function toTailwindHtml(
 
     // 组件自带的专用 Tailwind 映射（hover: / focus: / transition 等）
     if (p.tw) {
-      const twCls = p.tw(merged[p.key], merged);
+      const rawVal = merged[p.key];
+      if (typeof rawVal === 'object') continue; // 响应式参数已在上面单独处理
+      const twCls = p.tw(rawVal, merged);
       if (twCls) utilities.push(...(Array.isArray(twCls) ? twCls : [twCls]));
       continue;
     }
@@ -611,4 +646,45 @@ export function formatPage(
   const page = generatePage(items, layout, existingText);
   if (format === 'vue') return { code: toVueSfc(page.bodyHtml, page.css) };
   return { code: page.fullDoc };
+}
+
+// ---------------------------------------------------------------------------
+// 预览宽度模拟：把 @media (min-width: Npx) 按模拟宽度拍平
+// ---------------------------------------------------------------------------
+
+export type Device = 'mobile' | 'tablet' | 'desktop';
+
+/** 模拟画布宽度（对应生成器断点：手机 <768、平板 ≥768、桌面 ≥1024） */
+export const DEVICE_WIDTH: Record<Device, number> = { mobile: 375, tablet: 768, desktop: 1024 };
+
+/**
+ * 面板预览跑在 Shadow DOM 里，@media 会跟着整个 VS Code 窗口走，无法反映「在这个宽度下长什么样」。
+ * 这里把生成 CSS 里的 `@media (min-width: Npx) { … }` 块按模拟宽度拍平：
+ * 命中的把块内规则原样并进来，没命中的直接去掉。
+ */
+export function flattenCssForWidth(css: string, width: number): string {
+  const re = /@media\s*\(min-width:\s*(\d+)px\)\s*\{/g;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(css)) !== null) {
+    const start = m.index;
+    const minWidth = Number(m[1]);
+    // 找配对的右花括号（按花括号深度）
+    let depth = 1;
+    let i = re.lastIndex;
+    while (i < css.length && depth > 0) {
+      const ch = css[i];
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      i++;
+    }
+    const inner = css.slice(re.lastIndex, i - 1);
+    out += css.slice(last, start);
+    if (width >= minWidth) out += inner;
+    last = i;
+    re.lastIndex = i;
+  }
+  out += css.slice(last);
+  return out;
 }

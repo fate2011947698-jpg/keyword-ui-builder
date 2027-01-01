@@ -54,6 +54,11 @@ interface PanelMessage {
 
 const STYLE_LANGS = new Set(['css', 'scss', 'less']);
 
+/** 是否把它当作 .vue 文档：装了 Vue 语言扩展时 languageId 是 vue；没装时按 .vue 文件名兜底 */
+function isVueDocument(doc: vscode.TextDocument): boolean {
+  return doc.languageId === 'vue' || /\.vue$/i.test(doc.fileName);
+}
+
 function parseFormat(raw: unknown): OutputFormat {
   return raw === 'tailwind' || raw === 'vue' ? raw : 'html';
 }
@@ -281,7 +286,7 @@ class PanelProvider implements vscode.WebviewViewProvider {
     }
 
     // 目标是 .vue 文档 + Vue 格式：双标记并入（template 片段 + style 伴随区），同样可联动
-    if (editor && format === 'vue' && editor.document.languageId === 'vue') {
+    if (editor && format === 'vue' && isVueDocument(editor.document)) {
       const meta: LinkedMeta = {
         v: 1,
         sid: newSid(),
@@ -373,7 +378,7 @@ class PanelProvider implements vscode.WebviewViewProvider {
     const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
     // .vue 文档 + Vue 格式：双标记并入，同样可联动
-    if (editor && format === 'vue' && editor.document.languageId === 'vue') {
+    if (editor && format === 'vue' && isVueDocument(editor.document)) {
       const meta: LinkedMeta = {
         v: 1,
         sid: newSid(),

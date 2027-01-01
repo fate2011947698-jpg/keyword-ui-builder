@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.9.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.9.0-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.9.1-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.9.1-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -39,7 +39,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.9.0.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.9.1.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -73,7 +73,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - 没有打开编辑器：新建未命名文档并放入带标记的联动块（同样可联动编辑；页面清单则是整页联动块）
 - Tailwind 输出：**14 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 文档 + Vue 格式用**双标记**（template 里是标记块，`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区），同样可联动
+- 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 文档 + Vue 格式用**双标记**（template 里是标记块，`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区），同样可联动（按 `.vue` 文件名识别，不需要安装 Vue 语言扩展）
 
 **联动编辑（双向绑定）**：把光标放进任意一个插入的块 → 编辑器右键菜单或命令面板搜索「**关键词 UI: 编辑光标处的块**」→ 面板顶部出现「🔗 联动编辑中」横幅并载入该块的组件与参数（整页块会载入整个清单树）→ 改完点「**更新到编辑器**」，只替换这一块（一次撤销可回退）；「断开」退出联动。组件联动时切换关键词会自动退出。块被手动修改过时，横幅会标注「已手动修改过」，更新前弹窗确认：覆盖更新 / 对比差异（VS Code 原生 diff 看「当前 ↔ 更新后」）/ 取消。
 

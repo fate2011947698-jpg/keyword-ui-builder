@@ -408,3 +408,26 @@ test('联动编辑：整页块加载与更新；组件联动时切关键词自�
   assert.equal(t.$<HTMLElement>('#linked-bar').hidden, true);
   assert.equal(t.getStored()?.linked ?? null, null);
 });
+
+test('联动编辑：已手动修改标记、取消回执与成功后的复位', () => {
+  const t = setup();
+  const meta = { v: 1, sid: 'm1', kind: 'component', format: 'html', componentId: 'button', values: {} };
+  t.dom.window.dispatchEvent(
+    new t.dom.window.MessageEvent('message', { data: { type: 'loadBlock', meta, modified: true } }),
+  );
+  assert.ok(t.$('#linked-text').textContent?.includes('已手动修改过'));
+  assert.equal((t.getStored()?.linked as { modified?: boolean } | null)?.modified, true);
+
+  // 取消回执（用户在覆盖确认里取消 / 打开对比差异）
+  t.dom.window.dispatchEvent(
+    new t.dom.window.MessageEvent('message', { data: { type: 'blockUpdated', ok: false, canceled: true } }),
+  );
+  assert.equal(t.$('#linked-text').textContent, '已取消更新');
+
+  // 成功回执：清掉 modified 标记
+  t.dom.window.dispatchEvent(
+    new t.dom.window.MessageEvent('message', { data: { type: 'blockUpdated', ok: true } }),
+  );
+  assert.ok(t.$('#linked-text').textContent?.includes('已更新'));
+  assert.equal((t.getStored()?.linked as { modified?: boolean } | null)?.modified, false);
+});

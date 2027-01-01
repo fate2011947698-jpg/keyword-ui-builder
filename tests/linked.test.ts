@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyRangeEdits,
+  buildBlockUpdateEdits,
   composeBlock,
+  composeVueDoc,
   decodeMeta,
   encodeMeta,
   findBlockAt,
   parseBlocks,
+  parseVueCssRegions,
   regenerateBlock,
   type LinkedMeta,
 } from '../src/shared/linked.ts';
@@ -181,4 +185,152 @@ test('parseBlocks：多块混合（html + css）按顺序解析，跳过损坏�
   assert.deepEqual(blocks.map((b) => b.meta.sid), ['a1', 'b2']);
   assert.deepEqual(blocks.map((b) => b.style), ['html', 'css']);
   assert.ok(blocks[0].end < blocks[1].start);
+});
+
+test('内容指纹：未修改 modified=false；手改内容后 true；更新重建后恢复 false', () => {
+  const block = composeBlock(
+    { kind: 'component', sid: 'h1', componentId: 'button', values: { text: '原文' }, format: 'html' },
+    '',
+  )!;
+  const doc = `<p>前</p>\n${block}`;
+  assert.equal(parseBlocks(doc)[0].modified, false);
+  assert.equal(parseBlocks(doc)[0].meta.h?.length, 8, '元数据里记录了 8 位指纹');
+
+  // 手动改内容
+  const edited = doc.replace('>原文</button>', '>我手动改的</button>');
+  const b2 = parseBlocks(edited)[0];
+  assert.equal(b2.modified, true);
+
+  // 模拟「覆盖更新」：按新 meta 计算替换区间 → 应用 → 指纹刷新 → modified=false
+  const newMeta: LinkedMeta = { ...b2.meta, values: { text: '新版本' } };
+  const edits = buildBlockUpdateEdits(edited, b2, newMeta);
+  assert.ok(edits);
+  assert.equal(edits!.length, 1);
+  const updated = applyRangeEdits(edited, edits!);
+  const b3 = parseBlocks(updated)[0];
+  assert.equal(b3.modified, false, '更新后指纹一致');
+  assert.equal(b3.meta.values?.text, '新版本');
+  assert.ok(updated.includes('>新版本</button>'));
+  assert.ok(updated.startsWith('<p>前</p>'));
+});
+
+test('内容指纹：CRLF 换行不算手动修改；无 h 的旧块视为未修改', () => {
+  const block = composeBlock({ kind: 'component', sid: 'h2', componentId: 'button', values: {}, format: 'html' }, '')!;
+  const crlf = block.replace(/\r?\n/g, '\r\n');
+  assert.equal(parseBlocks(crlf)[0].modified, false, 'CRLF 与原 LF 指纹应一致');
+
+  const legacyMeta = Buffer.from(
+    JSON.stringify({ v: 1, sid: 'old00001', kind: 'component', format: 'html', componentId: 'button', values: {} }),
+    'utf8',
+  ).toString('base64url');
+  const legacy = `<!-- kw-ui:begin ${legacyMeta} -->\n随便什么内容\n<!-- kw-ui:end -->\n`;
+  const b = parseBlocks(legacy)[0];
+  assert.ok(b);
+  assert.equal(b.meta.h, undefined);
+  assert.equal(b.modified, false, '旧块没有指纹，视为未修改');
+});
+
+test('composeVueDoc：双标记（template 块 + style 伴随区）与空文件骨架', () => {
+  const meta: LinkedMeta = {
+    v: 1,
+    sid: 'ab12cd34',
+    kind: 'component',
+    format: 'vue',
+    vueMerge: true,
+    componentId: 'button',
+    values: { text: '你好' },
+  };
+  const parts = composeVueDoc(meta, '');
+  assert.ok(parts);
+  assert.match(parts!.htmlBlock, /^<!-- kw-ui:begin [A-Za-z0-9_-]+ -->\n<button class="kw-btn">你好<\/button>\n<!-- kw-ui:end -->\n$/);
+  assert.match(parts!.cssBlock, /^\/\* kw-ui:cssbegin ab12cd34 \*\/\n\.kw-btn \{[\s\S]*\/\* kw-ui:cssend \*\/\n$/);
+  assert.ok(parts!.fullSfc.startsWith('<template>\n'));
+  assert.ok(parts!.fullSfc.includes('<style scoped>'));
+  assert.ok(parts!.fullSfc.includes('<!-- kw-ui:begin '));
+  assert.ok(parts!.fullSfc.includes('/* kw-ui:cssbegin ab12cd34 */'));
+
+  const blocks = parseBlocks(parts!.fullSfc);
+  assert.equal(blocks.length, 1);
+  const b = blocks[0];
+  assert.equal(b.meta.vueMerge, true);
+  assert.equal(b.modified, false);
+  assert.ok(b.cssRegion, '应关联到伴随 CSS 区');
+  assert.equal(b.cssRegion!.sid, 'ab12cd34');
+  assert.equal(parseVueCssRegions(parts!.fullSfc).length, 1);
+});
+
+test('vueMerge：改 template 或 css 都算手动修改；css 伴随区丢失也算', () => {
+  const meta: LinkedMeta = {
+    v: 1,
+    sid: 'ab12cd34',
+    kind: 'component',
+    format: 'vue',
+    vueMerge: true,
+    componentId: 'button',
+    values: {},
+  };
+  const sfc = composeVueDoc(meta, '')!.fullSfc;
+  assert.equal(parseBlocks(sfc)[0].modified, false);
+  assert.equal(parseBlocks(sfc.replace('点击我', '手改文字'))[0].modified, true);
+  assert.equal(parseBlocks(sfc.replace('border-radius: 8px;', 'border-radius: 0;'))[0].modified, true);
+  const noCss = sfc.replace(/\/\* kw-ui:cssbegin ab12cd34 \*\/[\s\S]*?\/\* kw-ui:cssend \*\//, '');
+  assert.equal(parseBlocks(noCss)[0].modified, true, '伴随 CSS 区被删 → 视为已修改');
+});
+
+test('vueMerge：更新是一次双区间替换，重建后指纹复位、类名避让块外', () => {
+  const meta: LinkedMeta = {
+    v: 1,
+    sid: 'cd34ef56',
+    kind: 'component',
+    format: 'vue',
+    vueMerge: true,
+    componentId: 'button',
+    values: { text: 'A' },
+  };
+  const parts = composeVueDoc(meta, '')!;
+  // 放进一个已有 template/style 的 .vue 文档，块外还有一个 .kw-btn 规则
+  const doc = `<template>\n  <div class="kw-btn">外部</div>\n  ${parts.htmlBlock.replace(/\n/g, '\n  ')}</template>\n\n<style scoped>\n  .kw-btn { color: red; }\n  ${parts.cssBlock.replace(/\n/g, '\n  ')}</style>\n`;
+  const parsed = parseBlocks(doc);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].modified, false);
+  assert.ok(parsed[0].cssRegion);
+
+  const newMeta: LinkedMeta = { ...parsed[0].meta, values: { text: 'B', bg: '#00ff00' } };
+  const edits = buildBlockUpdateEdits(doc, parsed[0], newMeta);
+  assert.ok(edits);
+  assert.equal(edits!.length, 2, '双标记块要替换两处（template + style）');
+  const updated = applyRangeEdits(doc, edits!);
+  const reparsed = parseBlocks(updated);
+  assert.equal(reparsed.length, 1);
+  assert.equal(reparsed[0].modified, false);
+  assert.equal(reparsed[0].meta.values?.text, 'B');
+  assert.ok(updated.includes('>B</button>'));
+  assert.ok(updated.includes('background-color: #00ff00;'));
+  // 块外内容原样保留；新块避让块外的 .kw-btn → 用 kw-btn-2
+  assert.ok(updated.includes('<div class="kw-btn">外部</div>'));
+  assert.ok(updated.includes('<button class="kw-btn-2">B</button>'));
+  assert.ok(updated.includes('.kw-btn-2 {'));
+  // 仍然只有一个 template、一套伴随区
+  assert.equal((updated.match(/<template>/g) ?? []).length, 1);
+  assert.equal(parseVueCssRegions(updated).length, 1);
+});
+
+test('vueMerge：整页清单同样支持（bodyHtml 进 template，page.css 进伴随区）', () => {
+  const meta: LinkedMeta = {
+    v: 1,
+    sid: 'ef7890ab',
+    kind: 'page',
+    format: 'vue',
+    vueMerge: true,
+    items: [{ componentId: 'row', values: {}, children: [{ componentId: 'button', values: {} }] }],
+    layout: 'column',
+  };
+  const parts = composeVueDoc(meta, '');
+  assert.ok(parts);
+  assert.ok(parts!.htmlBlock.includes('<main class="kw-page">'));
+  assert.ok(parts!.htmlBlock.includes('<div class="kw-row-1">'));
+  assert.ok(parts!.cssBlock.includes('.kw-page {'));
+  const parsed = parseBlocks(parts!.fullSfc)[0];
+  assert.equal(parsed.meta.kind, 'page');
+  assert.equal(parsed.modified, false);
 });

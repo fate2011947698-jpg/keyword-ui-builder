@@ -21,6 +21,8 @@ interface PageEntry {
 interface LinkedInfo {
   sid: string;
   kind: 'component' | 'page';
+  /** 打开的块是否被手动修改过（内容指纹不符） */
+  modified: boolean;
 }
 
 interface PanelState {
@@ -89,7 +91,7 @@ export function initApp(): void {
     let linked: LinkedInfo | null = null;
     const l = saved?.linked as Partial<LinkedInfo> | null | undefined;
     if (l && typeof l.sid === 'string' && (l.kind === 'component' || l.kind === 'page')) {
-      linked = { sid: l.sid, kind: l.kind };
+      linked = { sid: l.sid, kind: l.kind, modified: l.modified === true };
     }
     return { tab, selectedId, format, pageLayout, values, page, linked };
   }
@@ -772,15 +774,18 @@ export function initApp(): void {
       return;
     }
     linkedBarEl.hidden = false;
+    let text: string;
     if (state.linked.kind === 'component') {
       const def = getComponent(state.selectedId);
-      linkedTextEl.textContent = `🔗 联动编辑中：${def?.name ?? state.selectedId}`;
+      text = `🔗 联动编辑中：${def?.name ?? state.selectedId}`;
     } else {
-      linkedTextEl.textContent = '🔗 联动编辑中：整页';
+      text = '🔗 联动编辑中：整页';
     }
+    if (state.linked.modified) text += '（已手动修改过）';
+    linkedTextEl.textContent = text;
   }
 
-  function loadLinkedBlock(meta: LinkedMeta): void {
+  function loadLinkedBlock(meta: LinkedMeta, modified: boolean): void {
     if (meta.kind === 'component' && meta.componentId) {
       const def = getComponent(meta.componentId);
       if (!def) return;
@@ -789,7 +794,7 @@ export function initApp(): void {
       for (const [k, v] of Object.entries(meta.values ?? {})) merged[k] = v;
       state.values[meta.componentId] = merged;
       state.format = meta.format;
-      state.linked = { sid: meta.sid, kind: 'component' };
+      state.linked = { sid: meta.sid, kind: 'component', modified };
       searchQuery = '';
       paletteSearchEl.value = '';
       formatComponentSelect.value = state.format;
@@ -802,7 +807,7 @@ export function initApp(): void {
       state.page = normalizePage(meta.items);
       state.format = meta.format;
       state.pageLayout = meta.layout ?? 'stack';
-      state.linked = { sid: meta.sid, kind: 'page' };
+      state.linked = { sid: meta.sid, kind: 'page', modified };
       formatComponentSelect.value = state.format;
       formatPageSelect.value = state.format;
       pageLayoutSelect.value = state.pageLayout;
@@ -812,13 +817,27 @@ export function initApp(): void {
   }
 
   window.addEventListener('message', (e: MessageEvent) => {
-    const data = e.data as { type?: string; meta?: LinkedMeta; ok?: boolean; error?: string } | null;
+    const data = e.data as {
+      type?: string;
+      meta?: LinkedMeta;
+      ok?: boolean;
+      error?: string;
+      canceled?: boolean;
+      modified?: boolean;
+    } | null;
     if (!data || typeof data !== 'object') return;
     if (data.type === 'loadBlock' && data.meta) {
-      loadLinkedBlock(data.meta);
+      loadLinkedBlock(data.meta, data.modified === true);
     } else if (data.type === 'blockUpdated') {
       if (!state.linked) return;
+      if (data.canceled) {
+        linkedTextEl.textContent = '已取消更新';
+        setTimeout(updateLinkedBar, 1400);
+        return;
+      }
       if (data.ok) {
+        state.linked.modified = false;
+        save();
         linkedTextEl.textContent = '已更新到编辑器 ✓';
         setTimeout(updateLinkedBar, 1200);
       } else {

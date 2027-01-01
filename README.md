@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.8.1-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.8.1-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.9.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.9.0-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -19,8 +19,8 @@
 - **三种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件
 - **页面清单 + 容器嵌套**：把调好的组件「加入清单」，↑↓ 排序、→← 缩进 / 取消缩进（把元素放进行 / 列 / 栅格 / 区块容器，容器可再套容器）、✕ 移除；三种整页布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- **联动编辑（双向绑定）**：插入的块带 `kw-ui:begin/end` 注释标记，之后右键或命令面板「关键词 UI: 编辑光标处的块」把该块加载回面板，改完点「更新到编辑器」只替换这一块（整页块同样支持）
-- **零运行时依赖**，产物小；98 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
+- **联动编辑（双向绑定）**：插入的块带 `kw-ui:begin/end` 注释标记，之后右键或命令面板「关键词 UI: 编辑光标处的块」把该块加载回面板，改完点「更新到编辑器」只替换这一块（整页块同样支持）；块被手动修改过会按内容指纹检测出来，更新前弹确认（覆盖更新 / 对比差异 / 取消）；`.vue` 文档里的 Vue 插入也走双标记联动
+- **零运行时依赖**，产物小；105 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -39,7 +39,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.8.1.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.9.0.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -73,9 +73,9 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - 没有打开编辑器：新建未命名文档并放入带标记的联动块（同样可联动编辑；页面清单则是整页联动块）
 - Tailwind 输出：**14 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
-- 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 并入模式不带标记
+- 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 文档 + Vue 格式用**双标记**（template 里是标记块，`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区），同样可联动
 
-**联动编辑（双向绑定）**：把光标放进任意一个插入的块 → 编辑器右键菜单或命令面板搜索「**关键词 UI: 编辑光标处的块**」→ 面板顶部出现「🔗 联动编辑中」横幅并载入该块的组件与参数（整页块会载入整个清单树）→ 改完点「**更新到编辑器**」，只替换这一块（一次撤销可回退）；「断开」退出联动。组件联动时切换关键词会自动退出。
+**联动编辑（双向绑定）**：把光标放进任意一个插入的块 → 编辑器右键菜单或命令面板搜索「**关键词 UI: 编辑光标处的块**」→ 面板顶部出现「🔗 联动编辑中」横幅并载入该块的组件与参数（整页块会载入整个清单树）→ 改完点「**更新到编辑器**」，只替换这一块（一次撤销可回退）；「断开」退出联动。组件联动时切换关键词会自动退出。块被手动修改过时，横幅会标注「已手动修改过」，更新前弹窗确认：覆盖更新 / 对比差异（VS Code 原生 diff 看「当前 ↔ 更新后」）/ 取消。
 
 ## 🧩 内置关键词（23 个）
 
@@ -118,7 +118,7 @@ src/webview/app.ts        面板逻辑：标签页、关键词网格、表单、
 src/webview/main.ts       webview 入口（调用 initApp）
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器/格式化/主题/linked/webview 单测（98 个）
+tests/                    生成器/格式化/主题/linked/webview 单测（105 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南
@@ -146,7 +146,7 @@ CHANGELOG.md              更新日志
 
 ## ⚠️ 已知限制
 
-- 联动编辑基于注释标记块（「编辑光标处的块」命令）；`.vue` 并入模式仍是一次性快照
+- 联动编辑基于注释标记块（「编辑光标处的块」命令）；不要手改 begin 标记里的元数据 token（会让块失效）
 - 嵌套布局没有响应式断点（@media），子项比例以均分为主；层级用缩进按钮调整（暂无拖拽排序）
 - Vue 输出是静态片段，没有 props / 响应式
 

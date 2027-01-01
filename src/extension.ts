@@ -1,20 +1,14 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
-import { generateCode } from './shared/generator.ts';
 import { getComponent } from './shared/components.ts';
+import { planVueInsertion, sanitizePageItems } from './shared/formats.ts';
 import {
-  formatComponent,
-  formatPage,
-  generatePage,
-  pickUniqueClassName,
-  planVueInsertion,
-  sanitizePageItems,
-} from './shared/formats.ts';
-import {
+  applyRangeEdits,
+  buildBlockUpdateEdits,
   composeBlock,
+  composeVueDoc,
   findBlockAt,
   parseBlocks,
-  regenerateBlock,
   type BlockSpec,
   type LinkedMeta,
 } from './shared/linked.ts';
@@ -34,6 +28,10 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('keywordUi.editBlock', () => {
       provider.editBlockAtCursor();
+    }),
+    // 「对比差异」用的虚拟文档：内容由 provider 按 uri 提供
+    vscode.workspace.registerTextDocumentContentProvider('kw-ui-diff', {
+      provideTextDocumentContent: (uri) => provider.getDiffContent(uri),
     }),
     // 记住最后一个活跃的文本编辑器：焦点进到侧边栏面板后 activeTextEditor 可能变 undefined
     vscode.window.onDidChangeActiveTextEditor((editor) => {
@@ -81,7 +79,10 @@ class PanelProvider implements vscode.WebviewViewProvider {
   private linkedUri: vscode.Uri | undefined;
   private linkedSid: string | undefined;
   /** 面板还没初始化时要补发的 loadBlock */
-  private pendingLoad: LinkedMeta | undefined;
+  private pendingLoad: { meta: LinkedMeta; modified: boolean } | undefined;
+  /** 「对比差异」虚拟文档内容 */
+  private diffContents = new Map<string, string>();
+  private diffSeq = 0;
 
   constructor(private readonly extensionUri: vscode.Uri) {}
 
@@ -106,7 +107,11 @@ class PanelProvider implements vscode.WebviewViewProvider {
       if (msg.type === 'ready') {
         // webview 初始化完成：补发之前排队的 loadBlock
         if (this.pendingLoad) {
-          void webview.postMessage({ type: 'loadBlock', meta: this.pendingLoad });
+          void webview.postMessage({
+            type: 'loadBlock',
+            meta: this.pendingLoad.meta,
+            modified: this.pendingLoad.modified,
+          });
           this.pendingLoad = undefined;
         }
       } else if (msg.type === 'insertCode' && typeof msg.componentId === 'string') {
@@ -142,40 +147,40 @@ class PanelProvider implements vscode.WebviewViewProvider {
     this.linkedUri = doc.uri;
     this.linkedSid = block.meta.sid;
     if (this.view) {
-      void this.view.webview.postMessage({ type: 'loadBlock', meta: block.meta });
+      void this.view.webview.postMessage({ type: 'loadBlock', meta: block.meta, modified: block.modified });
     } else {
-      this.pendingLoad = block.meta;
+      this.pendingLoad = { meta: block.meta, modified: block.modified };
     }
     void vscode.commands.executeCommand('keywordUi.panel.focus');
   }
 
   /** 面板点「更新到编辑器」：按新参数重新生成块内容，只替换该块所在范围 */
   private async updateBlock(msg: PanelMessage): Promise<void> {
-    const post = (ok: boolean, error?: string) =>
-      this.view?.webview.postMessage({ type: 'blockUpdated', ok, error });
+    const post = (ok: boolean, extra?: { error?: string; canceled?: boolean }) =>
+      this.view?.webview.postMessage({ type: 'blockUpdated', ok, ...extra });
 
     if (!this.linkedUri || !this.linkedSid) {
-      post(false, '还没有关联的块，请用「编辑光标处的块」命令重新选择');
+      post(false, { error: '还没有关联的块，请用「编辑光标处的块」命令重新选择' });
       return;
     }
     const doc = vscode.workspace.textDocuments.find(
       (d) => d.uri.toString() === this.linkedUri?.toString(),
     );
     if (!doc) {
-      post(false, '联动块所在的原文档已关闭');
+      post(false, { error: '联动块所在的原文档已关闭' });
       return;
     }
     const text = doc.getText();
     const block = parseBlocks(text).find((b) => b.meta.sid === this.linkedSid);
     if (!block) {
-      post(false, '联动块已被修改或删除');
+      post(false, { error: '联动块已被修改或删除' });
       return;
     }
 
     const newMeta: LinkedMeta = { ...block.meta };
     if (block.meta.kind === 'component') {
       if (typeof msg.componentId !== 'string' || !getComponent(msg.componentId)) {
-        post(false, '组件无效');
+        post(false, { error: '组件无效' });
         return;
       }
       newMeta.componentId = msg.componentId;
@@ -184,27 +189,60 @@ class PanelProvider implements vscode.WebviewViewProvider {
     } else {
       const items = sanitizePageItems(msg.items);
       if (items.length === 0) {
-        post(false, '页面清单为空');
+        post(false, { error: '页面清单为空' });
         return;
       }
       newMeta.items = items;
       newMeta.format = parseFormat(msg.format);
       newMeta.layout = parseLayout(msg.layout);
     }
+    // .vue 双标记块固定是 Vue 模板片段，不接受其它格式
+    if (newMeta.vueMerge) newMeta.format = 'vue';
 
-    // 类名避让只针对块外内容：旧块整体会被替换掉
-    const outsideText = text.slice(0, block.start) + text.slice(block.end);
-    const newText = regenerateBlock(newMeta, outsideText);
-    if (newText === null) {
-      post(false, '生成代码失败');
+    const edits = buildBlockUpdateEdits(text, block, newMeta);
+    if (!edits) {
+      post(false, { error: '生成代码失败' });
       return;
     }
 
-    const edit = new vscode.WorkspaceEdit();
-    edit.replace(doc.uri, new vscode.Range(doc.positionAt(block.start), doc.positionAt(block.end)), newText);
-    const ok = await vscode.workspace.applyEdit(edit);
+    // 块被手动修改过：先确认（可打开差异视图对比）
+    if (block.modified) {
+      const choice = await vscode.window.showWarningMessage(
+        '这个联动块被手动修改过，继续更新会覆盖你的手动修改。',
+        { modal: true },
+        '覆盖更新',
+        '对比差异',
+      );
+      if (choice === undefined) {
+        post(false, { canceled: true });
+        return;
+      }
+      if (choice === '对比差异') {
+        this.openBlockDiff(doc, applyRangeEdits(text, edits));
+        post(false, { canceled: true });
+        return;
+      }
+    }
+
+    const wsEdit = new vscode.WorkspaceEdit();
+    for (const e of edits) {
+      wsEdit.replace(doc.uri, new vscode.Range(doc.positionAt(e.start), doc.positionAt(e.end)), e.text);
+    }
+    const ok = await vscode.workspace.applyEdit(wsEdit);
     if (ok) vscode.window.setStatusBarMessage('关键词 UI：已更新联动块', 2500);
-    post(ok, ok ? undefined : '应用编辑失败');
+    post(ok, ok ? undefined : { error: '应用编辑失败' });
+  }
+
+  /** 「对比差异」虚拟文档的内容提供者 */
+  getDiffContent(uri: vscode.Uri): string {
+    return this.diffContents.get(uri.toString()) ?? '';
+  }
+
+  private openBlockDiff(doc: vscode.TextDocument, updatedText: string): void {
+    const ext = doc.uri.path.includes('.') ? (doc.uri.path.split('.').pop() ?? 'txt') : 'txt';
+    const uri = vscode.Uri.parse(`kw-ui-diff:/block-${++this.diffSeq}.${ext}`);
+    this.diffContents.set(uri.toString(), updatedText);
+    void vscode.commands.executeCommand('vscode.diff', doc.uri, uri, '联动块：当前 ↔ 更新后（未保存）');
   }
 
   /** 取当前应插入的编辑器：面板持有焦点时 activeTextEditor 可能为空，退回上一次活跃的编辑器 */
@@ -242,18 +280,25 @@ class PanelProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    // 目标是 .vue 文档 + Vue 格式：并入已有 <template> / <style>（不产生联动块）
+    // 目标是 .vue 文档 + Vue 格式：双标记并入（template 片段 + style 伴随区），同样可联动
     if (editor && format === 'vue' && editor.document.languageId === 'vue') {
-      const className = pickUniqueClassName(def.className, editor.document.getText());
-      const out = formatComponent(componentId, values, 'vue', { className });
-      if (out.error) {
-        vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
+      const meta: LinkedMeta = {
+        v: 1,
+        sid: newSid(),
+        kind: 'component',
+        format: 'vue',
+        vueMerge: true,
+        componentId,
+        values,
+      };
+      const parts = composeVueDoc(meta, editor.document.getText());
+      if (!parts) {
+        vscode.window.showWarningMessage('关键词 UI：生成 Vue 组件失败');
         return;
       }
-      const native = generateCode(componentId, values, { className });
-      const ok = await this.insertIntoVueDoc(editor, native.html, native.css, out.code);
+      const ok = await this.insertIntoVueDoc(editor, parts.htmlBlock, parts.cssBlock, parts.fullSfc);
       if (ok) {
-        vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}（Vue）`, 2500);
+        vscode.window.setStatusBarMessage(`关键词 UI：已插入 ${def.name}（Vue 联动块）`, 2500);
       } else {
         vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
       }
@@ -327,18 +372,25 @@ class PanelProvider implements vscode.WebviewViewProvider {
     const editor = this.pickEditor();
     const isStyleDoc = editor !== undefined && STYLE_LANGS.has(editor.document.languageId);
 
-    // .vue 文档 + Vue 格式：并入已有 template/style（不产生联动块）
+    // .vue 文档 + Vue 格式：双标记并入，同样可联动
     if (editor && format === 'vue' && editor.document.languageId === 'vue') {
-      const existingText = editor.document.getText();
-      const out = formatPage(items, format, layout, existingText);
-      if (out.error) {
-        vscode.window.showWarningMessage(`关键词 UI：${out.error}`);
+      const meta: LinkedMeta = {
+        v: 1,
+        sid: newSid(),
+        kind: 'page',
+        format: 'vue',
+        vueMerge: true,
+        items,
+        layout,
+      };
+      const parts = composeVueDoc(meta, editor.document.getText());
+      if (!parts) {
+        vscode.window.showWarningMessage('关键词 UI：生成 Vue 整页失败');
         return;
       }
-      const page = generatePage(items, layout, existingText);
-      const ok = await this.insertIntoVueDoc(editor, page.bodyHtml, page.css, out.code);
+      const ok = await this.insertIntoVueDoc(editor, parts.htmlBlock, parts.cssBlock, parts.fullSfc);
       if (ok) {
-        vscode.window.setStatusBarMessage(`关键词 UI：已插入整页（${items.length} 个组件，Vue）`, 2000);
+        vscode.window.setStatusBarMessage(`关键词 UI：已插入整页（${items.length} 个组件，Vue 联动块）`, 2000);
       } else {
         vscode.window.showWarningMessage('关键词 UI：插入失败，请重试');
       }

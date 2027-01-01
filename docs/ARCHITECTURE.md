@@ -135,7 +135,11 @@
 - HTML 块：`<!-- kw-ui:begin <base64url(JSON 元数据)> -->` … `<!-- kw-ui:end -->`
 - CSS 块（.css 等编辑器里只插规则时）：`/* kw-ui:begin … */` … `/* kw-ui:end */`
 
-元数据 `LinkedMeta` 包含 sid（块短 id）、kind（component / page）、format、cssOnly，以及 componentId+values 或整页 items+layout——**文件本身是唯一事实来源**，不依赖扩展进程内存，跨会话也能找回。
+元数据 `LinkedMeta` 包含 sid（块短 id）、kind（component / page）、format、cssOnly、vueMerge、内容指纹 h，以及 componentId+values 或整页 items+layout——**文件本身是唯一事实来源**，不依赖扩展进程内存，跨会话也能找回。
+
+**内容指纹（手动修改检测）**：生成时对「标记之间的内容」做空白规范化（统一 LF、每行 trim、去空行）后算 FNV-1a 哈希写进 `h`；`parseBlocks` 重算比对得到 `modified`（无 `h` 的旧块视为未修改；缩进 / CRLF / 格式化变化不算修改）。`updateBlock` 遇到 `modified` 会弹 modal 确认：覆盖更新 / 对比差异 / 取消；「对比差异」通过 `kw-ui-diff:` 虚拟文档 + `vscode.diff` 打开「当前 ↔ 更新后（未保存）」；取消回执 `{canceled:true}`。
+
+**.vue 双标记（`vueMerge`）**：`.vue` 文档里以 Vue 格式插入（组件/整页）时，template 里放 HTML 标记块（只含 html 片段），`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区；指纹 = html 指纹 + `:` + css 指纹。`composeVueDoc(meta, existingText)` 生成 `{ htmlBlock, cssBlock, fullSfc }`（空 .vue 文件用 fullSfc 骨架）；`parseVueCssRegions` 扫描伴随区，`parseBlocks` 给 vueMerge 块挂上 `cssRegion`；更新用 `buildBlockUpdateEdits(documentText, block, newMeta)`（普通块 1 处替换、vueMerge 2 处）→ `applyRangeEdits` 可先算出预览文本。
 
 - `composeBlock(spec, existingText)`：插入时生成整块（标记 + 内容），类名避让基于插入前的文档文本
 - `parseBlocks(text)` / `findBlockAt(blocks, offset)`：扫描文档里的合法块（解码失败 / 组件已不存在 / 空页面的块会被忽略），供命令定位光标所在块
@@ -143,7 +147,7 @@
 - 命令 `keywordUi.editBlock`（命令面板 / 编辑器右键菜单）→ postMessage `{type:"loadBlock", meta}` → 面板进入联动状态（`state.linked`），加载组件参数或整页清单树
 - 面板点「更新到编辑器」→ postMessage `{type:"updateBlock"}` → 扩展端按 `linkedSid` 找回块 → `WorkspaceEdit.replace(块范围)` 一次替换（可撤销）→ 回执 `{type:"blockUpdated", ok}`
 - 面板 → 扩展的 `ready` 握手：面板首次打开时由扩展端补发排队的 loadBlock
-- 范围限制：`.vue` 文档并入模式不产生标记（仍是一次性快照）；没有编辑器时新建的未命名文档同样放入联动块（`composeBlock(spec, "")`）
+- `.vue` 并入现在也走双标记、可联动（vueMerge 块固定 Vue 格式）；没有编辑器时新建的未命名文档同样放入联动块（`composeBlock(spec, "")`）
 
 ## 安全
 
@@ -159,7 +163,7 @@
 
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、全组件三格式冒烟
-- `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让
+- `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让、内容指纹（修改/CRLF/旧块）、.vue 双标记（composeVueDoc / 伴随区 / 双区间更新）
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
 - `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、postMessage 协议、状态持久化与恢复
 

@@ -1,5 +1,17 @@
 # 更新日志
 
+## 0.9.0 — 2026-01-01
+
+- 双向编辑 · 手动修改检测：
+  - 联动块元数据新增内容指纹 h（空白规范化后的 FNV-1a 哈希）；parseBlocks 重算比对 → modified（无 h 的旧块视为未修改；缩进 / CRLF / 格式化不算修改）
+  - 「编辑光标处的块」载入时横幅标注「已手动修改过」
+  - 手动改过的块点「更新到编辑器」会弹确认：覆盖更新 / 对比差异 / 取消；「对比差异」用 vscode.diff 打开 当前 ↔ 更新后预览（kw-ui-diff 虚拟文档）；取消回执显示「已取消更新」；更新成功后指纹刷新、modified 复位
+- Vue 联动（.vue 双标记）：
+  - `.vue` 文档里以 Vue 格式插入（组件/整页）不再是一次性并入：template 里放 `<!-- kw-ui:begin … -->…<!-- kw-ui:end -->`，`<style scoped>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */`；空 .vue 文件插入带双标记的整块 SFC 骨架
+  - parseBlocks 识别 vueMerge 块并关联伴随 CSS 区；指纹 = html 指纹 + `:` + css 指纹；更新时一次 WorkspaceEdit 同时替换两处；vueMerge 块固定 Vue 格式
+  - 新增共享函数 composeVueDoc / parseVueCssRegions / buildBlockUpdateEdits / applyRangeEdits
+- 单测 98 → 105；文档同步
+
 ## 0.8.1 — 2026-12-31
 
 - 修复首次插入无法联动编辑：

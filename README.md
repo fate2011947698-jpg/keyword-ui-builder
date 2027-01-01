@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.11.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.11.0-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.11.1-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.11.1-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -40,7 +40,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.11.0.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.11.1.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**

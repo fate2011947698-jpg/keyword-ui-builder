@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.11.1 — 2027-01-02
+
+- 文档修正（无代码改动）：README / ARCHITECTURE 过期组件数（14/19 → 23）、消息协议清单补 updateBlock / loadBlock / blockUpdated、.vscodeignore 忽略 .gitignore——刷新 Marketplace 页面展示的 README
+
 ## 0.11.0 — 2026-01-01
 
 - 页面清单排序增强：

@@ -601,6 +601,25 @@ export function initApp(): void {
     pageCountEl.classList.toggle('zero', total === 0);
   }
 
+  /** 折叠的容器（key 为节点路径 "0-2-1"；仅内存态，重载即重置） */
+  const collapsed = new Set<string>();
+  /** 正在拖拽的节点完整路径 */
+  let dragPath: number[] | null = null;
+
+  function clearDropIndicators(): void {
+    for (const el of pageListEl.querySelectorAll('.page-row')) {
+      el.classList.remove('drop-before', 'drop-after', 'drop-inside');
+    }
+  }
+
+  /** 根据指针在行内的纵向位置决定落点：上半 before / 下半 after / 容器中间 inside */
+  function dropPosition(row: HTMLElement, clientY: number, canInside: boolean): 'before' | 'after' | 'inside' {
+    const rect = row.getBoundingClientRect();
+    const rel = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5;
+    if (canInside && rel > 0.3 && rel < 0.7) return 'inside';
+    return rel < 0.5 ? 'before' : 'after';
+  }
+
   function renderPageList(): void {
     pageListEl.innerHTML = '';
     if (state.page.length === 0) {
@@ -625,13 +644,34 @@ export function initApp(): void {
     const renderRows = (list: PageEntry[], path: number[], depth: number): void => {
       list.forEach((entry, i) => {
         const def = getComponent(entry.componentId);
+        const fullPath = [...path, i];
+        const key = fullPath.join('-');
+        const isContainer = Boolean(def?.container);
+        const hasChildren = isContainer && entry.children.length > 0;
+        const isCollapsed = hasChildren && collapsed.has(key);
+
         const row = document.createElement('div');
         row.className = 'page-row';
         row.style.paddingLeft = `${6 + depth * 14}px`;
+        row.draggable = true;
+
+        if (hasChildren) {
+          const caret = document.createElement('button');
+          caret.className = 'icon-btn caret-btn';
+          caret.textContent = isCollapsed ? '▸' : '▾';
+          caret.title = isCollapsed ? '展开' : '折叠';
+          caret.addEventListener('click', () => {
+            if (collapsed.has(key)) collapsed.delete(key);
+            else collapsed.add(key);
+            renderPage();
+          });
+          row.appendChild(caret);
+        }
 
         const name = document.createElement('span');
         name.className = 'name';
-        name.textContent = `${i + 1}. ${def?.name ?? entry.componentId}`;
+        const baseName = `${i + 1}. ${def?.name ?? entry.componentId}`;
+        name.textContent = isCollapsed ? `${baseName}（已折叠 ${countItems(entry.children)} 项）` : baseName;
         row.appendChild(name);
 
         const prev = i > 0 ? list[i - 1] : undefined;
@@ -650,8 +690,45 @@ export function initApp(): void {
         row.appendChild(iconBtn('✕', '移除', false, () => removeItemAt(path, i)));
         pageListEl.appendChild(row);
 
-        if (def?.container && entry.children.length > 0) {
-          renderRows(entry.children, [...path, i], depth + 1);
+        // ---- 拖拽排序（同层/跨层；拖到容器行中间 = 放进容器） ----
+        row.addEventListener('dragstart', (e) => {
+          dragPath = fullPath;
+          row.classList.add('dragging');
+          const dt = (e as DragEvent).dataTransfer;
+          if (dt) {
+            dt.effectAllowed = 'move';
+            dt.setData('text/plain', fullPath.join('-'));
+          }
+        });
+        row.addEventListener('dragend', () => {
+          dragPath = null;
+          row.classList.remove('dragging');
+          clearDropIndicators();
+        });
+        row.addEventListener('dragover', (e) => {
+          if (!dragPath) return;
+          e.preventDefault();
+          const dt = (e as DragEvent).dataTransfer;
+          if (dt) dt.dropEffect = 'move';
+          const pos = dropPosition(row, (e as MouseEvent).clientY, isContainer);
+          clearDropIndicators();
+          row.classList.add(`drop-${pos}`);
+        });
+        row.addEventListener('dragleave', () => {
+          row.classList.remove('drop-before', 'drop-after', 'drop-inside');
+        });
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const from = dragPath;
+          dragPath = null;
+          clearDropIndicators();
+          if (!from) return;
+          const pos = dropPosition(row, (e as MouseEvent).clientY, isContainer);
+          if (dropNode(from, fullPath, pos)) renderPage();
+        });
+
+        if (hasChildren && !isCollapsed) {
+          renderRows(entry.children, fullPath, depth + 1);
         }
       });
     };
@@ -663,6 +740,52 @@ export function initApp(): void {
     let list = state.page;
     for (const idx of path) list = list[idx].children;
     return list;
+  }
+
+  /** 按完整路径取节点（路径包含节点自己在各层的下标） */
+  function nodeAt(path: number[]): PageEntry | undefined {
+    if (path.length === 0) return undefined;
+    let list = state.page;
+    let node: PageEntry | undefined;
+    for (let k = 0; k < path.length; k++) {
+      node = list[path[k]];
+      if (!node) return undefined;
+      if (k < path.length - 1) list = node.children;
+    }
+    return node;
+  }
+
+  /** target 是否在 ancestor 的子树里 */
+  function isDescendantPath(ancestor: number[], p: number[]): boolean {
+    if (p.length <= ancestor.length) return false;
+    return ancestor.every((v, k) => p[k] === v);
+  }
+
+  /** 拖拽落点操作：把 from 节点移到 target 的 before / after，或 inside 容器末尾。返回是否发生变化 */
+  function dropNode(from: number[], target: number[], pos: 'before' | 'after' | 'inside'): boolean {
+    if (from.join('-') === target.join('-')) return false;
+    if (isDescendantPath(from, target)) return false; // 不能拖进自己的子树
+    const fromParent = listAt(from.slice(0, -1));
+    const fromIndex = from[from.length - 1];
+    const dragNode = fromParent[fromIndex];
+    const targetNode = nodeAt(target);
+    if (!dragNode || !targetNode) return false;
+
+    if (pos === 'inside') {
+      if (!getComponent(targetNode.componentId)?.container) return false;
+      fromParent.splice(fromIndex, 1);
+      targetNode.children.push(dragNode);
+      save();
+      return true;
+    }
+
+    const targetParent = listAt(target.slice(0, -1));
+    fromParent.splice(fromIndex, 1);
+    const ti = targetParent.indexOf(targetNode);
+    if (ti < 0) return false;
+    targetParent.splice(ti + (pos === 'after' ? 1 : 0), 0, dragNode);
+    save();
+    return true;
   }
 
   function moveItemAt(path: number[], i: number, delta: number): void {

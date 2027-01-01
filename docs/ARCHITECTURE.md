@@ -122,6 +122,7 @@
 - `generatePage(items, layout, existingText)`：**递归**生成整棵树——每个节点按基类各自扫描取唯一类名（`kw-btn-1`、`kw-btn-2`…）；`container` 组件的子元素 HTML 填入 `{{children}}` 占位（先子后父拼 HTML，类名先序遍历分配），**非容器组件的 children 被忽略**；`existingText` 传入目标文档文本时，已占用的类名在所有层级都会被跳过
 - Tailwind（`toTailwindHtml(id, values, { childrenHtml })`）与 Vue 同样递归；扩展端 `insertPage` 用递归的 `sanitizePageItems` 校验 webview 传来的清单（过滤未知组件、规范化 `children`）
 - 面板的树编辑器用「缩进 / 取消缩进」按钮调整层级：`→` 把当前项变成前一个兄弟（必须是容器）的最后一个子元素，`←` 让它回到父级的下一位置；角标统计含嵌套总数；旧版保存的平铺状态在加载时自动补 `children: []`
+- 树编辑器另支持 **HTML5 拖拽排序**与**容器折叠**：拖拽按指针在行内的相对位置决定落点（上半 before / 下半 after / 容器中间 inside，拒绝拖进自己的子树；`dropNode` / `nodeAt` / `isDescendantPath` 在 app.ts 内）；折叠用路径 key 的 `collapsed` Set（内存态，重载重置）
 - 三种布局（`stack` 居中堆叠 / `column` 纵向靠左 760px / `row` 横向排列）由容器 `.kw-page` 的 CSS 规则控制；容器类名同样参与避让（文档已有 `.kw-page {` 时为 `.kw-page-2`）；Tailwind 版改由 body / main 的工具类表达
 - 单组件插入同样避让：`pickUniqueClassName(base, documentText)` 检查 `.name {` 与 `class="name"`，三种输出格式共用这个入口
 - 插入到 `.vue` 文档：`planVueInsertion(documentText, html, css, fallbackSfc, cursorOffset)` 返回纯文本编辑计划（偏移 + 文本）——有 `<template>` 就把 html 并到 `</template>` 前、有 `<style>` 就把 css 并进去（没有则末尾补 `<style scoped>`）；没有骨架（空文件）退回插入整块 SFC。因为是纯函数，可以直接单测「连插两次只有一个 `<template>`」
@@ -167,7 +168,7 @@
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、响应式（@media / md:lg: / `flattenCssForWidth`）、全组件三格式冒烟
 - `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让、内容指纹（修改/CRLF/旧块）、.vue 双标记（composeVueDoc / 伴随区 / 双区间更新）
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
-- `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、postMessage 协议、状态持久化与恢复
+- `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、拖拽落点与折叠、postMessage 协议、状态持久化与恢复
 
 CI（`.github/workflows/ci.yml`）在 push / PR 时跑 `npm ci` → `lint`（oxlint）→ `typecheck` → `build` → `test`。
 

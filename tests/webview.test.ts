@@ -477,3 +477,110 @@ test('响应式参数三档下拉 + 预览设备宽度切换（拍平 @media）'
   const root3 = t.$<HTMLElement>('#preview').shadowRoot!;
   assert.match(root3.querySelector('style')?.textContent ?? '', /--kw-cols: 4;/);
 });
+
+test('页面清单：容器折叠 / 展开', async () => {
+  const t = setup();
+  t.clickChip('行');
+  t.$<HTMLButtonElement>('#add-page').click();
+  await t.sleep(950);
+  t.clickChip('按钮');
+  t.$<HTMLButtonElement>('#add-page').click();
+  t.$<HTMLButtonElement>('#tab-page').click();
+
+  let rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  const indentBtn = [...rows[1].querySelectorAll('button')].find((b) => b.textContent === '→') as HTMLButtonElement;
+  indentBtn.click();
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 2);
+
+  // 有子元素的容器行带折叠按钮 ▾
+  const caret = rows[0].querySelector<HTMLButtonElement>('.caret-btn');
+  assert.ok(caret);
+  assert.equal(caret!.textContent, '▾');
+  caret!.click();
+
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 1, '折叠后子元素行隐藏');
+  assert.ok(rows[0].textContent?.includes('已折叠 1 项'));
+  assert.equal(rows[0].querySelector<HTMLButtonElement>('.caret-btn')!.textContent, '▸');
+  // 角标仍统计嵌套总数
+  assert.equal(t.$('#page-count').textContent, '2');
+
+  // 再点展开
+  rows[0].querySelector<HTMLButtonElement>('.caret-btn')!.click();
+  rows = [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  assert.equal(rows.length, 2);
+});
+
+test('页面清单：拖拽排序（拖进容器 / 拖到前面 / 不能拖进自己的子树）', async () => {
+  const t = setup();
+  // 页面：[行, 按钮, 卡片]
+  t.clickChip('行');
+  t.$<HTMLButtonElement>('#add-page').click();
+  await t.sleep(950);
+  t.clickChip('按钮');
+  t.$<HTMLButtonElement>('#add-page').click();
+  await t.sleep(950);
+  t.clickChip('卡片');
+  t.$<HTMLButtonElement>('#add-page').click();
+  t.$<HTMLButtonElement>('#tab-page').click();
+
+  const rowsOf = () => [...t.doc.querySelectorAll<HTMLElement>('.page-row')];
+  const pageState = () =>
+    t.getStored()?.page as { componentId: string; children: { componentId: string }[] }[];
+  const stubRect = (row: HTMLElement, top = 100, height = 20): void => {
+    row.getBoundingClientRect = () =>
+      ({ top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  };
+  const fireDrag = (type: string, row: HTMLElement, clientY = 0): void => {
+    const e =
+      type === 'dragstart' || type === 'dragend'
+        ? new t.dom.window.Event(type, { bubbles: true, cancelable: true })
+        : new t.dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+    row.dispatchEvent(e);
+  };
+
+  // 1) 把「卡片」拖到「行」的中间 → 放进容器
+  let rows = rowsOf();
+  assert.equal(rows.length, 3);
+  stubRect(rows[0]); // 行：top 100, height 20 → 中间 ≈110
+  fireDrag('dragstart', rows[2]);
+  fireDrag('dragover', rows[0], 110);
+  assert.ok(rows[0].classList.contains('drop-inside'), '容器中间应显示放进容器的指示');
+  fireDrag('drop', rows[0], 110);
+  let page = pageState();
+  assert.equal(page.length, 2);
+  assert.equal(page[0].componentId, 'row');
+  assert.equal(page[0].children[0].componentId, 'card');
+  assert.equal(page[1].componentId, 'button');
+  rows = rowsOf();
+  assert.equal(rows.length, 3);
+  assert.ok(rows[1].textContent?.includes('卡片'), '卡片成为行的子元素');
+  assert.ok(rows[2].textContent?.includes('按钮'));
+
+  // 2) 把「按钮」拖到「行」的上沿 → 排到行前面（容器靠边仍是 before/after）
+  stubRect(rows[0]);
+  fireDrag('dragstart', rows[2]);
+  fireDrag('dragover', rows[0], 102);
+  assert.ok(rows[0].classList.contains('drop-before'));
+  fireDrag('drop', rows[0], 102);
+  page = pageState();
+  assert.deepEqual(
+    page.map((x) => x.componentId),
+    ['button', 'row'],
+  );
+  rows = rowsOf();
+  assert.ok(rows[0].textContent?.includes('按钮'));
+  assert.ok(rows[1].textContent?.includes('行'));
+
+  // 3) 把「行」拖到自己的子元素「卡片」上 → 无效，结构不变
+  stubRect(rows[2]);
+  fireDrag('dragstart', rows[1]);
+  fireDrag('drop', rows[2], 110);
+  page = pageState();
+  assert.deepEqual(
+    page.map((x) => x.componentId),
+    ['button', 'row'],
+  );
+  assert.equal(page[1].children[0].componentId, 'card');
+});

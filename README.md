@@ -72,7 +72,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - 原生 `.html` 编辑器：在光标处插入 `<style>` 块 + 标签；**若文档里已有同名规则（`.kw-btn {`）会自动改用 `.kw-btn-2` 等唯一类名**（三种格式与整页插入都会避让，再次插入整页时序号顺延，整页容器 `.kw-page` 也参与避让）
 - 原生 `.css/.scss/.less` 编辑器：只插入 CSS 规则
 - 没有打开编辑器：新建未命名文档并放入带标记的联动块（同样可联动编辑；页面清单则是整页联动块）
-- Tailwind 输出：**14 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
+- Tailwind 输出：**23 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
 - 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 文档 + Vue 格式用**双标记**（template 里是标记块，`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区），同样可联动（按 `.vue` 文件名识别，不需要安装 Vue 语言扩展）
 
@@ -110,7 +110,7 @@ npm test             # 生成器/格式化/主题/webview 测试（node --test +
 ```
 src/extension.ts          扩展宿主端：WebviewViewProvider、CSP、插入/复制/整页逻辑
 src/shared/types.ts       参数/组件/页面 schema 类型
-src/shared/components.ts  关键词组件注册表（14 个内置组件）
+src/shared/components.ts  关键词组件注册表（23 个内置组件）
 src/shared/generator.ts   generateCode：参数 → HTML/CSS/整页预览（支持唯一类名）
 src/shared/themes.ts      配色主题（6 套）与 themeRoles 映射
 src/shared/formats.ts     Tailwind / Vue / 整页组装 / 避让 / .vue 并入 格式化生成器

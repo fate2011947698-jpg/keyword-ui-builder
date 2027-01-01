@@ -5,6 +5,7 @@ docs/ARCHITECTURE.md
 .github/**
 node_modules/**
 dist/*.map
+.gitignore
 esbuild.mjs
 tsconfig.json
 CONTRIBUTING.md

@@ -8,13 +8,13 @@
 ┌──────────────────────── VS Code 窗口 ────────────────────────┐
 │                                                              │
 │  侧边栏 webview 面板（src/webview/app.ts + main.ts + media/）           │
-│   ├─ 关键词网格（19 个组件）                                   │
+│   ├─ 关键词网格（23 个组件）                                   │
 │   ├─ 参数表单（色块 / 滑块 / 下拉 / 开关 / 文本）                 │
 │   ├─ Shadow DOM 实时预览                                      │
 │   ├─ 输出格式选择（原生 / Tailwind / Vue）                      │
 │   └─ 页面清单树（排序、缩进嵌套、整页预览、页面布局）                        │
 │           │                                                    │
-│           │  postMessage：insertCode / insertPage / copyCode  │
+│           │  postMessage：insertCode / insertPage / updateBlock / copyCode（回推 loadBlock / blockUpdated）  │
 │           ▼                                                    │
 │  扩展宿主（src/extension.ts）                                   │
 │   ├─ WebviewViewProvider + CSP(nonce) + localResourceRoots     │
@@ -115,7 +115,7 @@
 
 > 注意：类名串**不能**走 `escapeHtml`——Tailwind 是扫源码文本找候选类的，`[&>h3]` 被转义成 `[&amp;&gt;h3]` 就认不出来了。只转义双引号防止属性逃逸。
 
-现在 14 个组件全部支持 Tailwind 输出（开关：`before:`/`checked:` 变体；进度条：`[&>div]:w-[60%]`；导航栏：`[&_a]:ml-[18px]`；分割线：`border-t-[Npx]`，依赖 Tailwind Preflight 的 border 重置）。`tailwindable: false` 标记保留：未来遇到确实表达不了的组件时会直接报错说明原因，不会静默产出坏代码。
+现在 23 个组件全部支持 Tailwind 输出（开关：`before:`/`checked:` 变体；进度条：`[&>div]:w-[60%]`；导航栏：`[&_a]:ml-[18px]`；分割线：`border-t-[Npx]`，依赖 Tailwind Preflight 的 border 重置）。`tailwindable: false` 标记保留：未来遇到确实表达不了的组件时会直接报错说明原因，不会静默产出坏代码。
 
 ## 整页组装与类名避让
 

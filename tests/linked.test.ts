@@ -334,3 +334,21 @@ test('vueMerge：整页清单同样支持（bodyHtml 进 template，page.css 进
   assert.equal(parsed.meta.kind, 'page');
   assert.equal(parsed.modified, false);
 });
+
+test('联动块：vue-props 格式可 compose、可更新', () => {
+  const block = composeBlock(
+    { kind: 'component', sid: 'vp1', componentId: 'button', values: { text: '旧' }, format: 'vue-props' },
+    '',
+  )!;
+  assert.ok(block.includes('defineProps'));
+  assert.ok(block.includes('text: "旧"'));
+  const parsed = parseBlocks(block)[0];
+  assert.equal(parsed.meta.format, 'vue-props');
+  assert.equal(parsed.modified, false);
+  const newMeta: LinkedMeta = { ...parsed.meta, values: { text: '新' } };
+  const edits = buildBlockUpdateEdits(block, parsed, newMeta)!;
+  const updated = applyRangeEdits(block, edits);
+  const re = parseBlocks(updated)[0];
+  assert.equal(re.modified, false);
+  assert.ok(updated.includes('text: "新"'));
+});

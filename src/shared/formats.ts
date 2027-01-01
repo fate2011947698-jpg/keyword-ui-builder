@@ -1,6 +1,7 @@
 import type { ComponentDef, OutputFormat, PageItem, PageLayout, ParamValues } from './types.ts';
 import { getComponent } from './components.ts';
 import { cssValue, escapeHtml, generateCode, isParamSkipped, normalizeResponsive } from './generator.ts';
+import { generateVuePropsSfc } from './vueprops.ts';
 
 export interface FormattedOutput {
   /** 给用户看 / 复制 / 插入的最终文本 */
@@ -358,6 +359,8 @@ export function formatComponent(
   const def = getComponent(id);
   if (!def) return { code: '', error: `未知关键词组件: ${id}` };
 
+  if (format === 'vue-props') return generateVuePropsSfc(id, values);
+
   if (format === 'tailwind') {
     const tw = toTailwindHtml(id, values);
     if (tw.error || tw.html === undefined) return { code: '', error: tw.error };
@@ -612,6 +615,13 @@ export function formatPage(
   existingText = '',
 ): FormattedOutput {
   if (items.length === 0) return { code: '', error: '页面清单还是空的，先在「组件」页把组件加进来' };
+
+  if (format === 'vue-props') {
+    return {
+      code: '',
+      error: '整页模式暂不支持「Vue 组件（带 props）」输出：请在「组件」页用该格式导出单个组件，或把整页格式改为「Vue 单文件组件（静态）」',
+    };
+  }
 
   if (format === 'tailwind') {
     const findBad = (list: PageItem[]): PageItem | undefined => {

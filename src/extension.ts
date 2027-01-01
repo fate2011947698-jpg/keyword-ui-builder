@@ -1,7 +1,7 @@
 import * as crypto from 'node:crypto';
 import * as vscode from 'vscode';
 import { getComponent } from './shared/components.ts';
-import { planVueInsertion, sanitizePageItems } from './shared/formats.ts';
+import { formatPage, planVueInsertion, sanitizePageItems } from './shared/formats.ts';
 import {
   applyRangeEdits,
   buildBlockUpdateEdits,
@@ -60,7 +60,7 @@ function isVueDocument(doc: vscode.TextDocument): boolean {
 }
 
 function parseFormat(raw: unknown): OutputFormat {
-  return raw === 'tailwind' || raw === 'vue' ? raw : 'html';
+  return raw === 'tailwind' || raw === 'vue' || raw === 'vue-props' ? raw : 'html';
 }
 
 function parseLayout(raw: unknown): PageLayout {
@@ -70,6 +70,7 @@ function parseLayout(raw: unknown): PageLayout {
 function formatLabel(format: OutputFormat): string {
   if (format === 'tailwind') return 'Tailwind';
   if (format === 'vue') return 'Vue';
+  if (format === 'vue-props') return 'Vue props';
   return '原生';
 }
 
@@ -371,6 +372,12 @@ class PanelProvider implements vscode.WebviewViewProvider {
     const items = sanitizePageItems(rawItems);
     if (items.length === 0) {
       vscode.window.showWarningMessage('关键词 UI：页面清单为空');
+      return;
+    }
+
+    if (format === 'vue-props') {
+      const out = formatPage(items, format, layout);
+      vscode.window.showWarningMessage(`关键词 UI：${out.error ?? '整页模式暂不支持该格式'}`);
       return;
     }
 

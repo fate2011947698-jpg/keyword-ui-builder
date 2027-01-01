@@ -1,5 +1,14 @@
 # 更新日志
 
+## 0.12.0 — 2027-01-02
+
+- 新输出格式「Vue 组件（带 props）」：
+  - 所有参数提升为 `defineProps<{...}>`，面板当前参数即 `withDefaults` 默认值；文本参数 → 模板插值 / 属性绑定（`:placeholder`）；CSS 值参数 → `var(--kwp-<key>)` + 根元素 `:style` 绑定；`--kw-*` 自定义属性直接进 `:style`；开关参数绑定 `key ? '预置值' : 'none'`
+  - 首批支持 6 个组件：按钮 / 输入框 / 标签 / 标题 / 段落 / 提示框（`ComponentDef.vueProps` 标记，逐步扩充）；不支持的组件与整页模式给出明确报错
+  - 复用 native 生成器（新增 `propValue` 钩子）+ 哨兵替换；单组件插入 / 联动（kw-ui 标记块）同样支持 vue-props 格式
+  - 组件页与整页页签的输出格式下拉都新增该选项（整页会明确提示暂不支持）
+- 单测 113 → 121；文档同步
+
 ## 0.11.1 — 2027-01-02
 
 - 文档修正（无代码改动）：README / ARCHITECTURE 过期组件数（14/19 → 23）、消息协议清单补 updateBlock / loadBlock / blockUpdated、.vscodeignore 忽略 .gitignore——刷新 Marketplace 页面展示的 README

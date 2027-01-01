@@ -30,7 +30,8 @@
         ├─ components.ts  组件注册表（数据为主 + 参数级 tw 映射）
         ├─ generator.ts   原生生成：参数 → HTML / CSS / 整页预览
         ├─ formats.ts     Tailwind 转换、Vue SFC、整页组装、避让、.vue 并入计划
-        └─ linked.ts      联动块：标记编解码、composeBlock / parseBlocks / regenerateBlock
+        ├─ linked.ts      联动块：标记编解码、composeBlock / parseBlocks / regenerateBlock
+        └─ vueprops.ts    「Vue 组件（带 props）」输出：defineProps + :style 变量绑定
 ```
 
 **为什么预览和插入不会「预览好看、插进去不一样」**：面板端（webview.js）和扩展端（extension.cjs）由 esbuild 分别打包，但引用的是同一份 `src/shared` 代码。面板展示的代码和点击按钮后真正插入的代码走的是同一条生成管线。
@@ -117,6 +118,10 @@
 
 现在 23 个组件全部支持 Tailwind 输出（开关：`before:`/`checked:` 变体；进度条：`[&>div]:w-[60%]`；导航栏：`[&_a]:ml-[18px]`；分割线：`border-t-[Npx]`，依赖 Tailwind Preflight 的 border 重置）。`tailwindable: false` 标记保留：未来遇到确实表达不了的组件时会直接报错说明原因，不会静默产出坏代码。
 
+## Vue props 输出
+
+`generateVuePropsSfc(id, values)`（`src/shared/vueprops.ts`）把组件变成真正的 Vue 组件：所有参数提升为 props，**面板当前参数即 `withDefaults` 的默认值**；文本参数在模板里留哨兵 `__KWPROP_<key>__` 再还原成 `{{ key }}`（属性位置还原成 `:placeholder="placeholder"`）；带普通 CSS 属性的参数经 `generateCode` 的 `propValue` 钩子写成 `var(--kwp-<key>)` 并用根元素 `:style` 绑定；本身就是 `--kw-*` 自定义属性的参数不进样式表，直接进 `:style`；开关参数绑定为 `key ? '预置值' : 'none'`（悬停变量 false 时为 undefined，声明自然失效）。首批支持 `vueProps: true` 的 6 个组件（按钮/输入框/标签/标题/段落/提示框），整页模式不支持该格式。
+
 ## 整页组装与类名避让
 
 - `generatePage(items, layout, existingText)`：**递归**生成整棵树——每个节点按基类各自扫描取唯一类名（`kw-btn-1`、`kw-btn-2`…）；`container` 组件的子元素 HTML 填入 `{{children}}` 占位（先子后父拼 HTML，类名先序遍历分配），**非容器组件的 children 被忽略**；`existingText` 传入目标文档文本时，已占用的类名在所有层级都会被跳过
@@ -167,6 +172,7 @@
 - `tests/generator.test.ts`：默认生成、参数生效、HTML 转义、toggle、注入拦截、`{{cls}}` 覆盖、主规则唯一、渐变/过渡跳过
 - `tests/formats.test.ts`：Tailwind 映射与变体、Vue SFC、整页与布局、嵌套递归（原生/Tailwind/Vue）、唯一类名避让、`sanitizePageItems`、`planVueInsertion` 合并逻辑、响应式（@media / md:lg: / `flattenCssForWidth`）、全组件三格式冒烟
 - `tests/linked.test.ts`：元数据编解码与损坏校验、composeBlock（html/css/tailwind/vue/整页）、parseBlocks / findBlockAt、regenerateBlock 更新与块外避让、内容指纹（修改/CRLF/旧块）、.vue 双标记（composeVueDoc / 伴随区 / 双区间更新）
+- `tests/vueprops.test.ts`：「Vue 组件（带 props）」输出——SFC 结构、props 类型与默认值、:style 绑定、var 样式、placeholder 属性绑定、不支持组件/整页报错、vueProps 标记一致性
 - `tests/themes.test.ts`：主题合法性、`applyTheme`、颜色参数与主题角色映射完整性、分组完整性
 - `tests/webview.test.ts`：jsdom 环境下对 `initApp()` 的集成测试——关键词搜索/分组、表单联动（防抖）、格式切换、重置参数、配色主题、页面清单增删排序清空与嵌套（缩进/取消缩进/移除容器带子元素）、拖拽落点与折叠、postMessage 协议、状态持久化与恢复
 

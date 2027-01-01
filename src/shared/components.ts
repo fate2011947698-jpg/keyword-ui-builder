@@ -55,6 +55,7 @@ export const components: ComponentDef[] = [
     id: 'button',
     name: '按钮',
     className: 'kw-btn',
+    vueProps: true,
     group: '基础与表单',
     themeRoles: { bg: 'primary', color: 'onPrimary', gradFrom: 'primary', gradTo: 'secondary' },
     tailwindComplete: true,
@@ -124,6 +125,7 @@ export const components: ComponentDef[] = [
     id: 'input',
     name: '输入框',
     className: 'kw-input',
+    vueProps: true,
     group: '基础与表单',
     themeRoles: { borderColor: 'border', focusColor: 'primary', bg: 'surface' },
     tailwindComplete: true,
@@ -362,6 +364,7 @@ export const components: ComponentDef[] = [
     id: 'badge',
     name: '标签',
     className: 'kw-badge',
+    vueProps: true,
     group: '基础与表单',
     themeRoles: { bg: 'primary', color: 'onPrimary', gradFrom: 'primary', gradTo: 'secondary' },
     params: [
@@ -407,6 +410,7 @@ export const components: ComponentDef[] = [
     id: 'heading',
     name: '标题',
     className: 'kw-heading',
+    vueProps: true,
     group: '排版',
     themeRoles: { color: 'text' },
     params: [
@@ -446,6 +450,7 @@ export const components: ComponentDef[] = [
     id: 'paragraph',
     name: '段落',
     className: 'kw-paragraph',
+    vueProps: true,
     group: '排版',
     themeRoles: { color: 'text' },
     params: [
@@ -478,6 +483,7 @@ export const components: ComponentDef[] = [
     id: 'alert',
     name: '提示框',
     className: 'kw-alert',
+    vueProps: true,
     group: '反馈与提示',
     themeRoles: { bg: 'soft', color: 'text', accent: 'primary' },
     params: [

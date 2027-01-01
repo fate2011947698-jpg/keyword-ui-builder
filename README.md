@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.11.1-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.11.1-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.12.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.12.0-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -17,11 +17,11 @@
 - **23 个内置关键词组件**：按钮、输入框、下拉框、复选框、链接、卡片、标签、标题、段落、提示框、表格、导航栏、开关、滑块、进度条、分割线、头像、气泡提示、间距，以及 4 个可嵌套的布局容器——行、列、栅格、区块
 - **参数表单 + 实时预览**：颜色取色器、滑块、下拉、开关，参数一改预览立刻变（Shadow DOM 隔离样式）；关键词搜索与分组、重置参数、6 套配色主题一键套用；预览区可切「手机 / 平板 / 桌面」宽度（375 / 768 / 1024px 画布，按模拟宽度拍平 @media）
 - **响应式断点**：布局容器关键参数支持三档（手机 <768 / 平板 ≥768 / 桌面 ≥1024，对齐 Tailwind `md:`/`lg:`）——栅格列数（默认 1/2/3）、行方向（默认手机纵向堆叠、平板起横向）、区块内边距（12/20/20）；原生输出移动优先 `@media` 块，Tailwind 输出 `md:` / `lg:` 变体（与上一档相同自动省略）
-- **三种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件
+- **四种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件（静态）/ **Vue 组件（带 props）**——`defineProps` + `withDefaults`（面板当前参数即默认值）、文本走模板插值、CSS 值走 `:style` 变量绑定（首批：按钮、输入框、标签、标题、段落、提示框）
 - **页面清单 + 容器嵌套**：把调好的组件「加入清单」，↑↓ 排序、→← 缩进 / 取消缩进（把元素放进行 / 列 / 栅格 / 区块容器，容器可再套容器）、✕ 移除；也支持**拖拽排序**（拖到容器行中间＝放进容器、靠上/靠下＝插到该行前/后）与容器**折叠 / 展开**（`▾/▸`）；三种整页布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
 - **联动编辑（双向绑定）**：插入的块带 `kw-ui:begin/end` 注释标记，之后右键或命令面板「关键词 UI: 编辑光标处的块」把该块加载回面板，改完点「更新到编辑器」只替换这一块（整页块同样支持）；块被手动修改过会按内容指纹检测出来，更新前弹确认（覆盖更新 / 对比差异 / 取消）；`.vue` 文档里的 Vue 插入也走双标记联动
-- **零运行时依赖**，产物小；113 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
+- **零运行时依赖**，产物小；121 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -40,7 +40,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.11.1.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.12.0.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -75,6 +75,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 - Tailwind 输出：**23 个组件全部支持**——规范工具类（`bg-[..]`、`rounded-lg`、`px-[..] py-[..]`、`hover:brightness-[..]`、`bg-linear-to-br from-[..] to-[..]` 等）；卡片/导航栏/进度条用子元素任意变体（`[&>h3]:text-base`、`[&_a]:ml-[18px]`、`[&>div]:w-[60%]`）；开关用 `before:` / `checked:` 变体
 - Vue 输出：静态 `<template>` + `<style scoped>` 单文件组件；插入目标是 `.vue` 文档时会并入已有的 `<template>` / `<style>`，不会叠出第二个 SFC 块
 - 普通插入的块带 `<!-- kw-ui:begin … -->` … `<!-- kw-ui:end -->` 标记（`.css` 里只插规则时用 `/* */` 标记）；`.vue` 文档 + Vue 格式用**双标记**（template 里是标记块，`<style>` 里配套 `/* kw-ui:cssbegin <sid> */ … /* kw-ui:cssend */` 伴随区），同样可联动（按 `.vue` 文件名识别，不需要安装 Vue 语言扩展）
+- Vue 组件（带 props）输出：完整 SFC（`<script setup lang="ts">` + `defineProps` + `<template>` + `<style scoped>`），单组件插入/联动同样支持（`kw-ui` 标记块）；整页模式与首批之外的组件会给出明确提示
 
 **联动编辑（双向绑定）**：把光标放进任意一个插入的块 → 编辑器右键菜单或命令面板搜索「**关键词 UI: 编辑光标处的块**」→ 面板顶部出现「🔗 联动编辑中」横幅并载入该块的组件与参数（整页块会载入整个清单树）→ 改完点「**更新到编辑器**」，只替换这一块（一次撤销可回退）；「断开」退出联动。组件联动时切换关键词会自动退出。块被手动修改过时，横幅会标注「已手动修改过」，更新前弹窗确认：覆盖更新 / 对比差异（VS Code 原生 diff 看「当前 ↔ 更新后」）/ 取消。
 
@@ -119,7 +120,7 @@ src/webview/app.ts        面板逻辑：标签页、关键词网格、表单、
 src/webview/main.ts       webview 入口（调用 initApp）
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器/格式化/主题/linked/webview 单测（113 个）
+tests/                    生成器/格式化/主题/linked/vueprops/webview 单测（121 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南
@@ -149,7 +150,7 @@ CHANGELOG.md              更新日志
 
 - 联动编辑基于注释标记块（「编辑光标处的块」命令）；不要手改 begin 标记里的元数据 token（会让块失效）
 - 响应式断点只覆盖栅格列数 / 行方向 / 区块内边距这几个参数；子项比例仍以均分为主
-- Vue 输出是静态片段，没有 props / 响应式
+- 静态 Vue 单文件组件没有 props；带 props 的版本首批仅支持 6 个简单组件（按钮/输入框/标签/标题/段落/提示框），整页与布局容器暂不支持
 
 ## 许可证
 

@@ -1,6 +1,7 @@
 import type { OutputFormat, PageItem, PageLayout, ParamValues } from './types.ts';
 import { getComponent } from './components.ts';
 import { generateCode } from './generator.ts';
+import { generateVuePropsSfc } from './vueprops.ts';
 import {
   formatComponent,
   formatPage,
@@ -120,7 +121,8 @@ export function decodeMeta(token: string): LinkedMeta | null {
     const obj = JSON.parse(raw) as Record<string, unknown> | null;
     if (!obj || typeof obj !== 'object' || obj.v !== 1 || typeof obj.sid !== 'string') return null;
     if (obj.kind !== 'component' && obj.kind !== 'page') return null;
-    const format: OutputFormat = obj.format === 'tailwind' || obj.format === 'vue' ? obj.format : 'html';
+    const format: OutputFormat =
+      obj.format === 'tailwind' || obj.format === 'vue' || obj.format === 'vue-props' ? obj.format : 'html';
     const cssOnly = Boolean(obj.cssOnly);
     const vueMerge = Boolean(obj.vueMerge) && format === 'vue';
     const h = typeof obj.h === 'string' ? obj.h : undefined;
@@ -195,6 +197,10 @@ function buildComponentContent(meta: LinkedMeta, existingText: string): string |
     const out = formatComponent(meta.componentId, values, 'tailwind');
     return out.error ? null : `${out.code}\n`;
   }
+  if (meta.format === 'vue-props') {
+    const out = generateVuePropsSfc(meta.componentId, values);
+    return out.error ? null : out.code;
+  }
   // html / vue 共用同一个唯一类名（避免文档里已有同名规则）
   const className = pickUniqueClassName(def.className, existingText);
   if (meta.format === 'vue') {
@@ -210,6 +216,7 @@ function buildPageContent(meta: LinkedMeta, existingText: string): string | null
   const items = meta.items ?? [];
   if (items.length === 0) return null;
   const layout = meta.layout ?? 'stack';
+  if (meta.format === 'vue-props') return null; // 整页不支持带 props 的 Vue 输出
   if (meta.format === 'tailwind') {
     const out = formatPage(items, 'tailwind', layout);
     return out.error ? null : `${out.code}\n`;

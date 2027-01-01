@@ -66,6 +66,8 @@ export interface ComponentDef {
   tailwindComplete?: boolean;
   /** 是否为可嵌套子元素的布局容器（行 / 列 / 栅格 / 区块）；只有容器组件的 html 模板才会用到 {{children}} */
   container?: boolean;
+  /** 是否支持「Vue 组件（带 props）」输出（defineProps 类型组件，逐步扩充） */
+  vueProps?: boolean;
 }
 
 export type ParamValue = string | number | boolean | ResponsiveValue;
@@ -78,7 +80,7 @@ export interface CodeResult {
   previewDoc: string;
 }
 
-export type OutputFormat = 'html' | 'tailwind' | 'vue';
+export type OutputFormat = 'html' | 'tailwind' | 'vue' | 'vue-props';
 
 /** 整页排版布局 */
 export type PageLayout = 'stack' | 'column' | 'row';

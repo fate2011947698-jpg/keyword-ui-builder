@@ -52,6 +52,11 @@ export interface GenerateOptions {
   className?: string;
   /** 容器组件的子元素 HTML，替换模板里的 {{children}} 占位（整页嵌套时由 generatePage 传入） */
   childrenHtml?: string;
+  /**
+   * Vue props 输出用：为带 cssProp 的参数返回自定义声明值（如 `var(--kwp-bg)`），
+   * 绕过 skipValue/skipIf 与单位拼接；返回 false 表示跳过这条声明；返回 null/undefined 走默认逻辑。
+   */
+  propValue?: (p: ParamDef) => string | false | null;
 }
 
 export function generateCode(
@@ -77,6 +82,14 @@ export function generateCode(
   const lgDecls: string[] = [];
   for (const p of def.params) {
     if (!p.cssProp) continue;
+    if (opts?.propValue) {
+      const custom = opts.propValue(p);
+      if (custom === false) continue;
+      if (typeof custom === 'string') {
+        decls.push(`${p.cssProp}: ${custom};`);
+        continue;
+      }
+    }
     if (p.type === 'responsive') {
       const rv = normalizeResponsive(merged[p.key]);
       if (!rv) continue;

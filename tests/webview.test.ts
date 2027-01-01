@@ -584,3 +584,25 @@ test('页面清单：拖拽排序（拖进容器 / 拖到前面 / 不能拖进�
   );
   assert.equal(page[1].children[0].componentId, 'card');
 });
+
+test('输出格式：Vue 组件（带 props）——生成 / 不支持提示 / 整页报错', () => {
+  const t = setup();
+  const fmt = t.$<HTMLSelectElement>('#format-component');
+  assert.ok([...fmt.options].map((o) => o.value).includes('vue-props'));
+  t.setSelect(fmt, 'vue-props');
+  const code = t.$('#code').textContent ?? '';
+  assert.ok(code.includes('defineProps<{'));
+  assert.ok(code.includes('{{ text }}'));
+  assert.equal(t.getStored()?.format, 'vue-props');
+
+  // 切到不支持的首批外组件（卡片）→ 显示错误并禁用插入
+  t.clickChip('卡片');
+  assert.ok((t.$('#code').textContent ?? '').includes('暂不支持'));
+  assert.equal(t.$<HTMLButtonElement>('#insert').disabled, true);
+
+  // 整页页签同样给出明确错误
+  t.$<HTMLButtonElement>('#add-page').click();
+  t.$<HTMLButtonElement>('#tab-page').click();
+  assert.ok((t.$('#page-code').textContent ?? '').includes('整页模式暂不支持'));
+  assert.equal(t.$<HTMLButtonElement>('#page-insert').disabled, true);
+});

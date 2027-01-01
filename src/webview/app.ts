@@ -102,7 +102,7 @@ export function initApp(): void {
     if (saved?.selectedId && getComponent(saved.selectedId)) selectedId = saved.selectedId;
 
     const format: OutputFormat =
-      saved?.format === 'tailwind' || saved?.format === 'vue' ? saved.format : 'html';
+      saved?.format === 'tailwind' || saved?.format === 'vue' || saved?.format === 'vue-props' ? saved.format : 'html';
 
     const page: PageEntry[] = normalizePage(saved?.page);
 
@@ -166,6 +166,7 @@ export function initApp(): void {
           <option value="html">原生 HTML+CSS</option>
           <option value="tailwind">Tailwind CSS 工具类</option>
           <option value="vue">Vue 单文件组件（静态）</option>
+          <option value="vue-props">Vue 组件（带 props）</option>
         </select>
       </div>
       <pre class="code" id="code"></pre>
@@ -204,6 +205,7 @@ export function initApp(): void {
           <option value="html">原生 HTML+CSS</option>
           <option value="tailwind">Tailwind CSS 工具类</option>
           <option value="vue">Vue 单文件组件（静态）</option>
+          <option value="vue-props">Vue 组件（带 props）</option>
         </select>
       </div>
       <pre class="code" id="page-code"></pre>
@@ -870,7 +872,7 @@ export function initApp(): void {
   }
 
   function onFormatChange(value: string): void {
-    state.format = value === 'tailwind' || value === 'vue' ? value : 'html';
+    state.format = value === 'tailwind' || value === 'vue' || value === 'vue-props' ? value : 'html';
     save();
     formatComponentSelect.value = state.format;
     formatPageSelect.value = state.format;

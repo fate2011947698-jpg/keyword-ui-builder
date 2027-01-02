@@ -3,8 +3,8 @@
 [![CI](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/fate2011947698-jpg/keyword-ui-builder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.122.0-007ACC)](https://code.visualstudio.com/)
-[![Marketplace](https://img.shields.io/badge/Marketplace-v0.12.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
-[![Version](https://img.shields.io/badge/version-0.12.0-brightgreen)](CHANGELOG.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-v0.13.0-007ACC)](https://marketplace.visualstudio.com/items?itemName=fate2011947698.keyword-ui-builder)
+[![Version](https://img.shields.io/badge/version-0.13.0-brightgreen)](CHANGELOG.md)
 
 > 用前端「**关键词**」代替手写代码的 VS Code 插件：选组件、调 CSS 参数、实时预览，一键把生成的 **原生 HTML+CSS / Tailwind CSS / Vue 单文件组件** 插进编辑器，还能把多个组件拼成整页。
 
@@ -19,9 +19,10 @@
 - **响应式断点**：布局容器关键参数支持三档（手机 <768 / 平板 ≥768 / 桌面 ≥1024，对齐 Tailwind `md:`/`lg:`）——栅格列数（默认 1/2/3）、行方向（默认手机纵向堆叠、平板起横向）、区块内边距（12/20/20）；原生输出移动优先 `@media` 块，Tailwind 输出 `md:` / `lg:` 变体（与上一档相同自动省略）
 - **四种输出格式**：原生 HTML+CSS / Tailwind CSS 工具类（含 `hover:` `focus:` 等变体与 `[&>h3]:` 子元素任意变体）/ Vue 单文件组件（静态）/ **Vue 组件（带 props）**——`defineProps` + `withDefaults`（面板当前参数即默认值）、文本走模板插值、CSS 值走 `:style` 变量绑定（首批：按钮、输入框、标签、标题、段落、提示框）
 - **页面清单 + 容器嵌套**：把调好的组件「加入清单」，↑↓ 排序、→← 缩进 / 取消缩进（把元素放进行 / 列 / 栅格 / 区块容器，容器可再套容器）、✕ 移除；也支持**拖拽排序**（拖到容器行中间＝放进容器、靠上/靠下＝插到该行前/后）与容器**折叠 / 展开**（`▾/▸`）；三种整页布局（居中堆叠 / 纵向靠左 760px / 横向排列），一键生成整页
+- **页面模板**：内置登录页 / 表单页 / 仪表盘 3 套整页模板，一键载入页面清单（含响应式栅格与嵌套容器），载入后照常拖拽 / 调参 / 生成代码
 - **插入智能避让**：文档里已有同名规则时自动改用唯一类名（`.kw-btn-2`）；插入 `.vue` 文档时并入已有 `<template>` / `<style>`，不会叠出第二个 SFC 块
 - **联动编辑（双向绑定）**：插入的块带 `kw-ui:begin/end` 注释标记，之后右键或命令面板「关键词 UI: 编辑光标处的块」把该块加载回面板，改完点「更新到编辑器」只替换这一块（整页块同样支持）；块被手动修改过会按内容指纹检测出来，更新前弹确认（覆盖更新 / 对比差异 / 取消）；`.vue` 文档里的 Vue 插入也走双标记联动
-- **零运行时依赖**，产物小；121 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
+- **零运行时依赖**，产物小；125 个单测（含 jsdom 的 webview 面板集成测试）+ oxlint + GitHub Actions CI
 - **安全**：HTML 全量转义、CSS 值注入拦截、webview CSP + nonce
 
 ## 📦 安装
@@ -40,7 +41,7 @@ code --install-extension fate2011947698.keyword-ui-builder
 
 到 [Releases](https://github.com/fate2011947698-jpg/keyword-ui-builder/releases/latest) 下载 `keyword-ui-builder-x.y.z.vsix`，然后：
 
-- 命令行：`code --install-extension keyword-ui-builder-0.12.0.vsix`
+- 命令行：`code --install-extension keyword-ui-builder-0.13.0.vsix`
 - 或 VS Code 扩展面板右上角 `…` → `从 VSIX 安装…`
 
 **方式三：源码运行 / 调试**
@@ -65,7 +66,7 @@ code --extensionDevelopmentPath="<本仓库路径>"
 
 **「组件」页**：选一个关键词 → 改参数（预览实时变化）→ 选输出格式 → 「插入到编辑器」或「复制代码」。点「＋ 加入页面清单」把当前组件和参数定格下来，攒进页面清单。
 
-**「页面清单」页**：列表里 ↑ ↓ 排序、→ 缩进（把当前项放进上一个**容器**）、← 取消缩进、✕ 移除，也可以**直接拖拽**（容器行中间＝放进容器，靠上/靠下＝插到该行前/后，落点有蓝色高亮）；容器行左侧 `▾ / ▸` 折叠/展开子元素；选择**页面布局**；整页预览；一键插入/复制整页（整页里同类组件的多个实例自动用 `-1`、`-2` 序号类名避免互相干扰，嵌套层级同样避让）。
+**「页面清单」页**：列表里 ↑ ↓ 排序、→ 缩进（把当前项放进上一个**容器**）、← 取消缩进、✕ 移除，也可以**直接拖拽**（容器行中间＝放进容器，靠上/靠下＝插到该行前/后，落点有蓝色高亮）；容器行左侧 `▾ / ▸` 折叠/展开子元素；选择**页面布局**；整页预览；一键插入/复制整页（整页里同类组件的多个实例自动用 `-1`、`-2` 序号类名避免互相干扰，嵌套层级同样避让）。顶部「**页面模板**」区可一键载入**登录页 / 表单页 / 仪表盘**（当前清单非空时需再点一次确认替换）。
 
 插入规则：
 
@@ -114,13 +115,14 @@ src/shared/types.ts       参数/组件/页面 schema 类型
 src/shared/components.ts  关键词组件注册表（23 个内置组件）
 src/shared/generator.ts   generateCode：参数 → HTML/CSS/整页预览（支持唯一类名）
 src/shared/themes.ts      配色主题（6 套）与 themeRoles 映射
+src/shared/templates.ts   页面模板（登录页 / 表单页 / 仪表盘）：预置 PageItem 树
 src/shared/formats.ts     Tailwind / Vue / 整页组装 / 避让 / .vue 并入 格式化生成器
 src/shared/linked.ts      联动块：标记编解码 / composeBlock / parseBlocks / regenerateBlock
 src/webview/app.ts        面板逻辑：标签页、关键词网格、表单、Shadow DOM 预览、页面清单（导出 initApp）
 src/webview/main.ts       webview 入口（调用 initApp）
 media/webview.css         面板样式（跟随 VS Code 主题变量）
 media/icon.svg            活动栏图标
-tests/                    生成器/格式化/主题/linked/vueprops/webview 单测（121 个）
+tests/                    生成器/格式化/主题/linked/vueprops/webview 单测（125 个）
 examples/sample.html      手动试用页
 docs/ARCHITECTURE.md      架构与生成管线详解
 CONTRIBUTING.md           贡献指南

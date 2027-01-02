@@ -10,6 +10,7 @@ import {
   type FormattedOutput,
 } from '../shared/formats.ts';
 import { themes, applyTheme } from '../shared/themes.ts';
+import { pageTemplates, getTemplate } from '../shared/templates.ts';
 import type { ComponentDef, OutputFormat, PageLayout, ParamDef, ParamValue, ParamValues } from '../shared/types.ts';
 import type { LinkedMeta } from '../shared/linked.ts';
 
@@ -182,6 +183,10 @@ export function initApp(): void {
 
   <section id="pane-page" hidden>
     <div class="block">
+      <div class="block-title">页面模板 <span class="hint">一键载入，可在下方继续改</span></div>
+      <div class="template-list" id="template-list"></div>
+    </div>
+    <div class="block">
       <div class="block-title">页面清单 <span class="hint">按顺序从上到下</span></div>
       <div id="page-list"></div>
     </div>
@@ -242,6 +247,7 @@ export function initApp(): void {
   const addPageBtn = $<HTMLButtonElement>('add-page');
   const formatComponentSelect = $<HTMLSelectElement>('format-component');
 
+  const templateListEl = $('template-list');
   const pageListEl = $('page-list');
   const pagePreviewEl = $('page-preview');
   const pageCodeEl = $('page-code');
@@ -833,6 +839,7 @@ export function initApp(): void {
   }
 
   function renderPage(): void {
+    renderTemplates();
     renderPageList();
     updatePageBadge();
     const width = DEVICE_WIDTH[state.device];
@@ -856,6 +863,64 @@ export function initApp(): void {
       [pageInsertBtn, pageCopyBtn],
     );
     pageClearBtn.disabled = false;
+  }
+
+  // ---------- 页面模板 ----------
+
+  let armedTemplate: string | null = null;
+  let armedTemplateTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** 深拷贝模板树（避免编辑清单时污染模板定义本身） */
+  function clonePageTree(list: readonly PageEntry[]): PageEntry[] {
+    return list.map((it) => ({
+      componentId: it.componentId,
+      values: cloneParamValues(it.values),
+      children: clonePageTree(it.children ?? []),
+    }));
+  }
+
+  function applyTemplate(templateId: string): void {
+    const tpl = getTemplate(templateId);
+    if (!tpl) return;
+    state.page = clonePageTree(tpl.items as PageEntry[]);
+    state.pageLayout = tpl.layout;
+    collapsed.clear();
+    pageLayoutSelect.value = tpl.layout;
+    save();
+    renderPage();
+  }
+
+  function renderTemplates(): void {
+    templateListEl.innerHTML = '';
+    for (const tpl of pageTemplates) {
+      const btn = document.createElement('button');
+      const isArmed = armedTemplate === tpl.id;
+      btn.className = 'template-card' + (isArmed ? ' armed' : '');
+      btn.dataset.template = tpl.id;
+      const name = document.createElement('b');
+      name.textContent = tpl.name;
+      const desc = document.createElement('span');
+      desc.textContent = isArmed
+        ? `再点一次确认替换当前清单（${countItems(state.page)} 项）`
+        : tpl.description;
+      btn.append(name, desc);
+      btn.addEventListener('click', () => {
+        if (state.page.length > 0 && armedTemplate !== tpl.id) {
+          armedTemplate = tpl.id;
+          if (armedTemplateTimer !== undefined) clearTimeout(armedTemplateTimer);
+          armedTemplateTimer = setTimeout(() => {
+            armedTemplate = null;
+            renderTemplates();
+          }, 2500);
+          renderTemplates();
+          return;
+        }
+        if (armedTemplateTimer !== undefined) clearTimeout(armedTemplateTimer);
+        armedTemplate = null;
+        applyTemplate(tpl.id);
+      });
+      templateListEl.appendChild(btn);
+    }
   }
 
   // ---------- 标签页 / 输出格式 ----------

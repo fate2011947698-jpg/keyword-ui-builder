@@ -403,6 +403,45 @@ input[type='checkbox'] {
   font-size: 10px;
 }
 
+/* ---------- 页面模板 ---------- */
+
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.template-card:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+.template-card.armed {
+  border-color: var(--vscode-focusBorder, #007fd4);
+}
+
+.template-card b {
+  font-size: 12px;
+}
+
+.template-card span {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
 .icon-btn {
   flex: none;
   width: 22px;

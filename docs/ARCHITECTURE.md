@@ -31,7 +31,8 @@
         ├─ generator.ts   原生生成：参数 → HTML / CSS / 整页预览
         ├─ formats.ts     Tailwind 转换、Vue SFC、整页组装、避让、.vue 并入计划
         ├─ linked.ts      联动块：标记编解码、composeBlock / parseBlocks / regenerateBlock
-        └─ vueprops.ts    「Vue 组件（带 props）」输出：defineProps + :style 变量绑定
+        ├─ vueprops.ts    「Vue 组件（带 props）」输出：defineProps + :style 变量绑定
+        └─ templates.ts   页面模板（登录页 / 表单页 / 仪表盘）：预置 PageItem 树 + 布局
 ```
 
 **为什么预览和插入不会「预览好看、插进去不一样」**：面板端（webview.js）和扩展端（extension.cjs）由 esbuild 分别打包，但引用的是同一份 `src/shared` 代码。面板展示的代码和点击按钮后真正插入的代码走的是同一条生成管线。
@@ -131,6 +132,10 @@
 - 三种布局（`stack` 居中堆叠 / `column` 纵向靠左 760px / `row` 横向排列）由容器 `.kw-page` 的 CSS 规则控制；容器类名同样参与避让（文档已有 `.kw-page {` 时为 `.kw-page-2`）；Tailwind 版改由 body / main 的工具类表达
 - 单组件插入同样避让：`pickUniqueClassName(base, documentText)` 检查 `.name {` 与 `class="name"`，三种输出格式共用这个入口
 - 插入到 `.vue` 文档：`planVueInsertion(documentText, html, css, fallbackSfc, cursorOffset)` 返回纯文本编辑计划（偏移 + 文本）——有 `<template>` 就把 html 并到 `</template>` 前、有 `<style>` 就把 css 并进去（没有则末尾补 `<style scoped>`）；没有骨架（空文件）退回插入整块 SFC。因为是纯函数，可以直接单测「连插两次只有一个 `<template>`」
+
+## 页面模板
+
+`src/shared/templates.ts` 用普通的 `PageItem` 树 + `PageLayout` 定义整页模板（现有 3 套：登录页 / 表单页 / 仪表盘），和整页生成管线完全同构。面板「页面模板」区点击后 `clonePageTree` 深拷贝（避免编辑清单污染模板定义）→ 替换 `state.page` 并应用 `layout`；当前清单非空时需连点两次确认。单测校验模板引用的组件都存在、三格式可生成、sanitize 不丢节点。新增模板只需往 `pageTemplates` 加一条。
 
 ## 配色主题
 

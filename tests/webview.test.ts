@@ -606,3 +606,39 @@ test('输出格式：Vue 组件（带 props）——生成 / 不支持提示 / �
   assert.ok((t.$('#page-code').textContent ?? '').includes('整页模式暂不支持'));
   assert.equal(t.$<HTMLButtonElement>('#page-insert').disabled, true);
 });
+
+test('页面模板：空清单直接载入；非空要再点一次确认替换', () => {
+  const t = setup();
+  t.$<HTMLButtonElement>('#tab-page').click();
+  const cards = [...t.doc.querySelectorAll<HTMLButtonElement>('.template-card')];
+  assert.equal(cards.length, 3);
+  assert.ok(cards[0].textContent?.includes('登录页'));
+
+  // 空清单：直接载入登录页模板
+  cards[0].click();
+  let stored = t.getStored() as { page: { componentId: string }[]; pageLayout: string };
+  assert.equal(stored.pageLayout, 'stack');
+  assert.equal(stored.page[0].componentId, 'section');
+  assert.ok((t.$('#page-code').textContent ?? '').includes('欢迎回来'));
+  assert.notEqual(t.$('#page-count').textContent, '0');
+
+  // 非空清单：第一次点只进入待确认，状态不变；第二次才替换
+  const before = JSON.stringify(t.getStored()?.page);
+  const dashCard = [...t.doc.querySelectorAll<HTMLButtonElement>('.template-card')].find((c) =>
+    c.textContent?.includes('仪表盘'),
+  )!;
+  dashCard.click();
+  assert.equal(JSON.stringify(t.getStored()?.page), before, '第一次点击不应替换清单');
+  const armed = [...t.doc.querySelectorAll<HTMLButtonElement>('.template-card')].find((c) =>
+    c.textContent?.includes('仪表盘'),
+  )!;
+  assert.ok(armed.textContent?.includes('再点一次确认'));
+  assert.ok(armed.classList.contains('armed'));
+  armed.click();
+
+  stored = t.getStored() as { page: { componentId: string }[]; pageLayout: string };
+  assert.equal(stored.pageLayout, 'column');
+  assert.equal(stored.page[0].componentId, 'navbar');
+  assert.ok((t.$('#page-code').textContent ?? '').includes('数据面板'));
+  assert.equal(t.$<HTMLSelectElement>('#page-layout').value, 'column');
+});
